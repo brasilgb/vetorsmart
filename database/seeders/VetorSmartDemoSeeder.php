@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Services\AppointmentScheduler;
 use App\Services\Assistant\AssistantConversations;
 use App\Services\AuditLogger;
+use App\Services\Operations\QuoteService;
 use App\Services\ServiceRequestService;
 use App\Services\Websites\TenantSubdomainService;
 use App\Services\Websites\WebsiteService;
@@ -203,6 +204,7 @@ class VetorSmartDemoSeeder extends Seeder
         private TenantSubdomainService $subdomains,
         private AssistantConversations $conversations,
         private AuditLogger $auditLogger,
+        private QuoteService $quotes,
     ) {}
 
     public function run(): void
@@ -512,6 +514,20 @@ class VetorSmartDemoSeeder extends Seeder
 
         if ($assignee !== null) {
             $this->at($createdAt->addMinutes(50), fn () => $this->requests->assign($request, $assignee, $owner));
+        }
+
+        // A service that requires evaluation is booked only after its quote is approved.
+        if ($service->requires_evaluation) {
+            $this->at($createdAt->addMinutes(55), function () use ($request, $service, $operator): void {
+                $quote = $this->quotes->create($request, [
+                    'items' => [['service_id' => $service->getKey(), 'description' => $service->name, 'quantity' => '1', 'unit_price_cents' => 45000]],
+                    'discount_cents' => 0,
+                    'valid_until' => now()->addDays(QuoteService::DEFAULT_VALIDITY_DAYS)->toDateString(),
+                    'notes' => 'Proposta de demonstração.',
+                ], $operator);
+
+                $this->quotes->approve($this->quotes->send($quote, $operator), $operator);
+            });
         }
 
         $this->at($createdAt->addHour(), fn () => $this->scheduler->schedule($request, $professional, $start->utc(), $operator));

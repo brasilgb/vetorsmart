@@ -83,7 +83,7 @@ class OperationalNotifier
             $appointment->loadMissing(['tenant.settings', 'serviceRequest.customer', 'serviceRequest.service', 'professional']);
             $tenant = $appointment->tenant;
             $when = $tenant->toLocal($appointment->starts_at);
-            $service = $appointment->serviceRequest->service->name ?? 'Atendimento';
+            $service = $appointment->title($appointment->serviceRequest->service->name ?? null);
             $customer = $appointment->serviceRequest?->customer;
 
             $this->notifyTeam($tenant, NotificationCategory::AppointmentConfirmed, $actor,
@@ -95,7 +95,7 @@ class OperationalNotifier
             $this->notifyCustomer($tenant, $customer,
                 subject: 'Agendamento confirmado: '.$when->format('d/m/Y \à\s H:i'),
                 lines: [
-                    'Seu atendimento com '.$this->businessName($tenant).' está confirmado.',
+                    ($appointment->isVisit() ? 'Sua visita técnica com ' : 'Seu atendimento com ').$this->businessName($tenant).' está confirmad'.($appointment->isVisit() ? 'a.' : 'o.'),
                     'Serviço: '.$service.'.',
                     'Data e horário: '.$when->format('d/m/Y \à\s H:i').' (horário local da empresa).',
                     'Use o botão abaixo para confirmar sua presença ou, se não puder comparecer, cancelar.',
@@ -116,7 +116,7 @@ class OperationalNotifier
             $appointment->loadMissing(['tenant.settings', 'serviceRequest.customer', 'serviceRequest.service', 'professional']);
             $tenant = $appointment->tenant;
             $when = $tenant->toLocal($appointment->starts_at);
-            $service = $appointment->serviceRequest->service->name ?? 'Atendimento';
+            $service = $appointment->title($appointment->serviceRequest->service->name ?? null);
 
             $this->notifyCustomer($tenant, $appointment->serviceRequest?->customer,
                 subject: 'Lembrete: atendimento em '.$when->format('d/m/Y \à\s H:i'),
@@ -148,7 +148,7 @@ class OperationalNotifier
 
             $this->notifyTeam($tenant, NotificationCategory::AppointmentConfirmed, null,
                 title: $this->name($appointment->serviceRequest?->customer).' confirmou o atendimento de '.$when->format('d/m/Y \à\s H:i'),
-                body: ($appointment->serviceRequest->service->name ?? 'Atendimento').($appointment->professional ? ' · '.$appointment->professional->name : ''),
+                body: $appointment->title($appointment->serviceRequest->service->name ?? null).($appointment->professional ? ' · '.$appointment->professional->name : ''),
                 path: route('tenant.agenda.index', ['view' => 'day', 'date' => $when->format('Y-m-d')], false),
             );
         });
@@ -205,7 +205,7 @@ class OperationalNotifier
             $appointment->loadMissing(['tenant.settings', 'serviceRequest.customer', 'serviceRequest.service']);
             $tenant = $appointment->tenant;
             $when = $tenant->toLocal($appointment->starts_at);
-            $service = $appointment->serviceRequest->service->name ?? 'Atendimento';
+            $service = $appointment->title($appointment->serviceRequest->service->name ?? null);
             $customer = $appointment->serviceRequest?->customer;
 
             $this->notifyTeam($tenant, NotificationCategory::AppointmentCancelled, $actor,

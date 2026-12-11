@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { index as requestsIndex, triage, schedule, start, complete, notPerformed, cancel, assign, amount } from '@/routes/tenant/requests';
+import { complete as completeVisit } from '@/routes/tenant/requests/visit';
 import { show as customerShow } from '@/routes/tenant/customers';
 import { index as agendaIndex } from '@/routes/tenant/agenda';
 import { TraceabilityRows, type Traceability } from '@/components/vetor-smart/traceability';
@@ -57,12 +58,18 @@ type Props = {
         date: string;
         professional: string | null;
         status: string;
+        kind: 'service' | 'evaluation';
+        kind_label: string;
+        visit_findings: string | null;
+        can_complete_visit: boolean;
         confirmation: CustomerConfirmation;
         customer_link: string | null;
         whatsapp_url: string | null;
     }[];
     quotes: QuoteRow[];
     can_create_quote: boolean;
+    suggested_kind: 'service' | 'evaluation';
+    requires_evaluation: boolean;
     services: { id: number; name: string; duration_minutes: number | null }[];
     professionals: { id: number; name: string; service_ids: number[] }[];
     assignees: { id: number; name: string }[];
@@ -82,9 +89,10 @@ const priorities = [
     { value: 'urgent', label: 'Urgente' },
 ];
 
-export default function RequestShow({ request, events, appointments, quotes, can_create_quote, services, professionals, assignees }: Props) {
+export default function RequestShow({ request, events, appointments, quotes, can_create_quote, suggested_kind, requires_evaluation, services, professionals, assignees }: Props) {
     const triageForm = useForm({ service_id: request.service_id ? String(request.service_id) : '', priority: request.priority_value });
-    const scheduleForm = useForm<Record<string, string>>({ professional_id: '', date: '', time: '' });
+    const scheduleForm = useForm<Record<string, string>>({ kind: suggested_kind, professional_id: '', date: '', time: '' });
+    const visitForm = useForm({ findings: '' });
     const reasonForm = useForm({ reason: '' });
     const assignForm = useForm({ assigned_user_id: request.assigned_user_id ? String(request.assigned_user_id) : '' });
     const completeForm = useForm({ realized_amount: '' });
@@ -142,7 +150,30 @@ export default function RequestShow({ request, events, appointments, quotes, can
                                             {' · '}
                                             <Link href={agendaIndex.url({ query: { view: 'day', date: appointment.date } })} className="font-medium text-vs-link hover:underline">Ver na agenda</Link>
                                         </p>
+                                        {appointment.kind === 'evaluation' && (
+                                            <span className="inline-flex w-fit items-center rounded-full bg-vs-tint-orange px-2 py-0.5 text-xs font-medium text-vs-ink-orange">{appointment.kind_label}</span>
+                                        )}
                                         <ConfirmationBadge confirmation={appointment.confirmation} />
+                                        {appointment.visit_findings && (
+                                            <p className="whitespace-pre-line rounded-md bg-vs-surface px-3 py-2 text-vs-text">
+                                                <span className="font-medium">O que foi visto: </span>
+                                                {appointment.visit_findings}
+                                            </p>
+                                        )}
+                                        {appointment.can_complete_visit && (
+                                            <form
+                                                className="grid gap-2"
+                                                onSubmit={(event) => {
+                                                    event.preventDefault();
+                                                    visitForm.post(completeVisit.url({ serviceRequest: request.id, appointment: appointment.id }), { preserveScroll: true, onSuccess: () => visitForm.reset() });
+                                                }}
+                                            >
+                                                <Field id={`visit_findings_${appointment.id}`} label="Resultado da visita" error={visitForm.errors.findings} hint="Medidas, condições do local, materiais necessários. Base para a proposta.">
+                                                    <textarea id={`visit_findings_${appointment.id}`} rows={3} maxLength={2000} value={visitForm.data.findings} onChange={(event) => visitForm.setData('findings', event.target.value)} required className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text focus-visible:ring-[3px] focus-visible:ring-vs-blue/30 focus-visible:outline-none" />
+                                                </Field>
+                                                <Button type="submit" size="sm" disabled={visitForm.processing} className="w-fit bg-vs-blue text-white hover:bg-vs-blue-hover">Registrar visita realizada</Button>
+                                            </form>
+                                        )}
                                         {(appointment.whatsapp_url || appointment.customer_link) && (
                                             <div className="flex flex-wrap gap-2">
                                                 {appointment.whatsapp_url && (
@@ -205,10 +236,29 @@ export default function RequestShow({ request, events, appointments, quotes, can
                             className="grid gap-4 md:grid-cols-3"
                             onSubmit={(event) => {
                                 event.preventDefault();
-                                scheduleForm.transform((data) => ({ professional_id: data.professional_id, starts_at: `${data.date} ${data.time}` }));
+                                scheduleForm.transform((data) => ({ kind: data.kind, professional_id: data.professional_id, starts_at: `${data.date} ${data.time}` }));
                                 scheduleForm.post(schedule.url({ serviceRequest: request.id }));
                             }}
                         >
+                            <fieldset className="grid gap-2 md:col-span-3">
+                                <legend className="mb-1 text-sm font-medium text-vs-text">Tipo de agendamento</legend>
+                                <div className="flex flex-wrap gap-2">
+                                    {([['evaluation', 'Visita técnica'], ['service', 'Atendimento']] as const).map(([value, label]) => (
+                                        <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-4 text-sm ${scheduleForm.data.kind === value ? 'border-vs-blue bg-vs-tint-blue text-vs-ink-blue' : 'border-vs-border text-vs-text'}`}>
+                                            <input type="radio" name="kind" value={value} checked={scheduleForm.data.kind === value} onChange={() => scheduleForm.setData('kind', value)} className="size-4 accent-vs-blue" />
+                                            {label}
+                                        </label>
+                                    ))}
+                                </div>
+                                <p className="text-xs text-vs-muted">
+                                    {requires_evaluation
+                                        ? suggested_kind === 'evaluation'
+                                            ? 'Este serviço exige avaliação: agende a visita técnica, registre o que foi visto e envie a proposta. O atendimento é liberado após a aprovação.'
+                                            : 'Proposta aprovada: o atendimento já pode ser agendado.'
+                                        : 'A visita técnica serve para avaliar no local antes de enviar a proposta.'}
+                                </p>
+                                {scheduleForm.errors.kind && <p role="alert" className="text-sm text-vs-danger">{scheduleForm.errors.kind}</p>}
+                            </fieldset>
                             <Field id="schedule_professional" label="Profissional" error={scheduleForm.errors.professional_id}>
                                 <select id="schedule_professional" value={scheduleForm.data.professional_id} onChange={(event) => scheduleForm.setData('professional_id', event.target.value)} className={selectClass} required>
                                     <option value="">Selecione</option>

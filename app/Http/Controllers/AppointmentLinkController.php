@@ -39,7 +39,7 @@ class AppointmentLinkController extends Controller
                 $tenant->phone,
                 $tenant->email,
             ])),
-            'service' => $record->serviceRequest?->service?->name ?? 'Atendimento',
+            'service' => $record->title($record->serviceRequest?->service?->name),
             'professional' => $record->professional?->name,
             'date' => $when->translatedFormat('l, d/m/Y'),
             'time' => $when->format('H:i'),

@@ -166,13 +166,13 @@ class ServiceRequestController extends Controller
         return to_route('tenant.requests.show', ['serviceRequest' => $serviceRequest->getKey()]);
     }
 
-    public function show(TenantContext $context, int $serviceRequest, AppointmentLink $links, QuoteLink $quoteLinks): Response
+    public function show(TenantContext $context, int $serviceRequest, AppointmentLink $links, QuoteLink $quoteLinks, AppointmentScheduler $scheduler): Response
     {
         $record = $this->findRequest($context, $serviceRequest);
 
         $this->authorize('view', $record);
 
-        $record->load(['assignee:id,name', 'customer:id,name,phone,whatsapp', 'service:id,name,duration_minutes', 'professional:id,name', 'events.user:id,name', 'appointments.professional:id,name', 'quotes', 'municipality', ...ServiceRequest::attendanceRelations($record->tenant_id)]);
+        $record->load(['assignee:id,name', 'customer:id,name,phone,whatsapp', 'service:id,name,duration_minutes,requires_evaluation', 'professional:id,name', 'events.user:id,name', 'appointments.professional:id,name', 'quotes', 'municipality', ...ServiceRequest::attendanceRelations($record->tenant_id)]);
 
         $tenant = $context->requireTenant();
 
@@ -194,7 +194,7 @@ class ServiceRequestController extends Controller
                 'open' => $record->status->isOpen(),
                 'can_triage' => in_array($record->status, [RequestStatus::Requested, RequestStatus::Triaged], true),
                 'can_schedule' => $record->status === RequestStatus::Triaged && $record->service_id !== null,
-                'can_start' => $record->status === RequestStatus::Scheduled,
+                'can_start' => $record->status === RequestStatus::Scheduled && ! $record->appointments->contains(fn (Appointment $appointment): bool => $appointment->isVisit() && $appointment->status->isActive()),
                 'can_complete' => $record->status === RequestStatus::InProgress,
                 'can_close_unperformed' => in_array($record->status, [RequestStatus::Scheduled, RequestStatus::InProgress], true),
                 'can_cancel' => $record->status->isOpen(),
@@ -224,6 +224,10 @@ class ServiceRequestController extends Controller
                     'date' => $tenant->toLocal($appointment->starts_at)->format('Y-m-d'),
                     'professional' => $appointment->professional?->name,
                     'status' => $appointment->status->label(),
+                    'kind' => $appointment->kind->value,
+                    'kind_label' => $appointment->kind->label(),
+                    'visit_findings' => $appointment->visit_findings,
+                    'can_complete_visit' => $appointment->isVisit() && $appointment->status->isActive() && $record->status === RequestStatus::Scheduled,
                     'confirmation' => $appointment->customerConfirmation(),
                     'customer_link' => $open ? $links->show($appointment) : null,
                     'whatsapp_url' => $open ? $links->whatsapp($appointment, $record->customer->whatsapp ?? $record->customer->phone, $tenant->settings?->business_name ?: $tenant->name, $record->service->name ?? 'atendimento', $when) : null,
@@ -253,6 +257,8 @@ class ServiceRequestController extends Controller
                 ];
             })->values()->all(),
             'can_create_quote' => $record->status->isOpen(),
+            'suggested_kind' => $scheduler->suggestedKind($record, $record->service)->value,
+            'requires_evaluation' => (bool) $record->service?->requires_evaluation,
             'assignees' => $this->assignees($record->tenant_id),
             'services' => Service::query()->forTenant($record->tenant_id)->where('active', true)->orderBy('name')->get(['id', 'name', 'duration_minutes'])->all(),
             'professionals' => Professional::query()->forTenant($record->tenant_id)->where('active', true)->orderBy('name')
@@ -286,9 +292,30 @@ class ServiceRequestController extends Controller
 
         $professional = Professional::query()->forTenant($record->tenant_id)->whereKey($request->integer('professional_id'))->firstOrFail();
 
-        $scheduler->schedule($record, $professional, $request->startsAt($context->requireTenant()), $this->actor($request));
+        $appointment = $scheduler->schedule($record, $professional, $request->startsAt($context->requireTenant()), $this->actor($request), $request->kind());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Atendimento agendado.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $appointment->isVisit() ? 'Visita técnica agendada.' : 'Atendimento agendado.']);
+
+        return back();
+    }
+
+    /**
+     * Record what the technical visit found; the request goes back to triage, ready for the quote.
+     */
+    public function completeVisit(Request $request, TenantContext $context, AppointmentScheduler $scheduler, int $serviceRequest, int $appointment): RedirectResponse
+    {
+        $record = $this->findRequest($context, $serviceRequest);
+        $this->authorize('manage', $record);
+
+        $findings = $request->validate(
+            ['findings' => ['required', 'string', 'min:5', 'max:2000']],
+            ['findings.required' => 'Descreva o que foi visto na visita.', 'findings.min' => 'Descreva o que foi visto na visita.'],
+        )['findings'];
+
+        $visit = Appointment::query()->forTenant($record->tenant_id)->where('service_request_id', $record->getKey())->whereKey($appointment)->firstOrFail();
+        $scheduler->completeVisit($visit, trim($findings), $this->actor($request));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Visita registrada. Monte a proposta com base no que foi visto.']);
 
         return back();
     }

@@ -36,6 +36,12 @@ return [
     'appointment_reminder_hours' => (int) env('PLATFORM_APPOINTMENT_REMINDER_HOURS', 24),
 
     /*
+    | Length of a technical visit (the evaluation booked before the quote of a service marked "requires evaluation"),
+    | in minutes. The service itself keeps its own duration.
+    */
+    'evaluation_visit_minutes' => (int) env('PLATFORM_EVALUATION_VISIT_MINUTES', 60),
+
+    /*
     | Time zone used to present platform-level records (RootAdmin console, audit trail). Instants stay in UTC
     | in the database; companies keep their own time zone for their own screens.
     */

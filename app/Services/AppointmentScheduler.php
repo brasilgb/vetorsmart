@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\AppointmentKind;
 use App\Enums\AppointmentStatus;
+use App\Enums\QuoteStatus;
 use App\Enums\RequestStatus;
 use App\Models\Appointment;
 use App\Models\Professional;
 use App\Models\ProfessionalBlock;
+use App\Models\Quote;
 use App\Models\Service;
 use App\Models\ServiceRequest;
 use App\Models\Tenant;
@@ -33,13 +36,15 @@ class AppointmentScheduler
     ) {}
 
     /**
-     * Book a triaged request with a professional at a given start time.
+     * Book a triaged request with a professional at a given start time. Without a kind, a service that requires
+     * evaluation gets its technical visit until the request has an approved quote, and the service itself after that;
+     * the service of such a request is never booked before an approved quote.
      *
      * @throws ValidationException
      */
-    public function schedule(ServiceRequest $request, Professional $professional, CarbonImmutable $startsAt, ?User $actor): Appointment
+    public function schedule(ServiceRequest $request, Professional $professional, CarbonImmutable $startsAt, ?User $actor, ?AppointmentKind $kind = null): Appointment
     {
-        return DB::transaction(function () use ($request, $professional, $startsAt, $actor): Appointment {
+        return DB::transaction(function () use ($request, $professional, $startsAt, $actor, $kind): Appointment {
             $request = ServiceRequest::query()->whereKey($request->getKey())->lockForUpdate()->firstOrFail();
 
             if ($request->status !== RequestStatus::Triaged || $request->service_id === null) {
@@ -56,10 +61,18 @@ class AppointmentScheduler
                 ]);
             }
 
+            $kind ??= $this->suggestedKind($request, $service);
+
+            if ($kind === AppointmentKind::Service && $service->requires_evaluation && ! $this->hasApprovedQuote($request)) {
+                throw ValidationException::withMessages([
+                    'kind' => ['Este serviço exige visita técnica antes. Agende a visita ou aguarde a aprovação da proposta.'],
+                ]);
+            }
+
             $professional = Professional::query()->forTenant($request->tenant_id)->whereKey($professional->getKey())->lockForUpdate()->firstOrFail();
             $tenant = Tenant::query()->whereKey($request->tenant_id)->firstOrFail();
 
-            $endsAt = $this->endFor($service, $startsAt);
+            $endsAt = $this->endFor($service, $startsAt, $kind);
             $this->ensureBookable($tenant, $professional, $service, $startsAt, $endsAt, null);
 
             $appointment = Appointment::create([
@@ -69,23 +82,66 @@ class AppointmentScheduler
                 'starts_at' => $startsAt,
                 'ends_at' => $endsAt,
                 'status' => AppointmentStatus::Scheduled,
+                'kind' => $kind,
                 'origin' => $request->origin->value,
                 'created_by_user_id' => $actor?->getKey(),
             ]);
 
             $request->professional_id = $professional->getKey();
             $request->save();
-            $request->transitionTo(RequestStatus::Scheduled, $actor, 'Agendado para '.$startsAt->setTimezone($tenant->timezone)->format('d/m/Y H:i').'.');
+            $request->transitionTo(RequestStatus::Scheduled, $actor, ($kind === AppointmentKind::Evaluation ? 'Visita técnica agendada para ' : 'Agendado para ').$startsAt->setTimezone($tenant->timezone)->format('d/m/Y H:i').'.');
 
             $this->auditLogger->record('appointment.created', $request->tenant, $appointment, [
                 'service_request_id' => $request->getKey(),
                 'professional_id' => $professional->getKey(),
+                'kind' => $kind->value,
             ], $actor);
 
             $this->notifier->appointmentConfirmed($appointment, $actor);
 
             return $appointment;
         });
+    }
+
+    /**
+     * The kind a new appointment of the request gets by default: the technical visit while a service that requires
+     * evaluation has no approved quote.
+     */
+    public function suggestedKind(ServiceRequest $request, ?Service $service): AppointmentKind
+    {
+        return $service !== null && $service->requires_evaluation && ! $this->hasApprovedQuote($request) ? AppointmentKind::Evaluation : AppointmentKind::Service;
+    }
+
+    /**
+     * Record what the technical visit found. The visit is done and the request goes back to triage, ready for the quote;
+     * the findings stay on the appointment and in the history.
+     *
+     * @throws ValidationException
+     */
+    public function completeVisit(Appointment $appointment, string $findings, User $actor): Appointment
+    {
+        return DB::transaction(function () use ($appointment, $findings, $actor): Appointment {
+            $request = ServiceRequest::query()->whereKey($appointment->service_request_id)->lockForUpdate()->firstOrFail();
+            $appointment = Appointment::query()->whereKey($appointment->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $appointment->isVisit() || ! $appointment->status->isActive() || $request->status !== RequestStatus::Scheduled) {
+                throw ValidationException::withMessages(['visit' => ['Esta visita técnica não está mais em aberto.']]);
+            }
+
+            $appointment->forceFill(['status' => AppointmentStatus::Completed, 'visit_findings' => $findings])->save();
+            $request->transitionTo(RequestStatus::Triaged, $actor, 'Visita técnica realizada: '.$findings);
+
+            $this->auditLogger->record('appointment.visit_completed', $appointment->tenant, $appointment, [
+                'service_request_id' => $request->getKey(),
+            ], $actor);
+
+            return $appointment;
+        });
+    }
+
+    private function hasApprovedQuote(ServiceRequest $request): bool
+    {
+        return Quote::query()->where('service_request_id', $request->getKey())->where('status', QuoteStatus::Approved->value)->exists();
     }
 
     /**
@@ -106,7 +162,7 @@ class AppointmentScheduler
             $service = Service::query()->forTenant($appointment->tenant_id)->whereKey($appointment->serviceRequest->service_id)->firstOrFail();
             $tenant = Tenant::query()->whereKey($appointment->tenant_id)->firstOrFail();
 
-            $endsAt = $this->endFor($service, $startsAt);
+            $endsAt = $this->endFor($service, $startsAt, $appointment->kind);
             $this->ensureBookable($tenant, $professional, $service, $startsAt, $endsAt, $appointment->getKey());
 
             $previousStart = $appointment->starts_at;
@@ -258,8 +314,12 @@ class AppointmentScheduler
         }
     }
 
-    private function endFor(Service $service, CarbonImmutable $startsAt): CarbonImmutable
+    private function endFor(Service $service, CarbonImmutable $startsAt, AppointmentKind $kind): CarbonImmutable
     {
+        if ($kind === AppointmentKind::Evaluation) {
+            return $startsAt->addMinutes(max(15, (int) config('platform.evaluation_visit_minutes', 60)));
+        }
+
         if ($service->duration_minutes === null) {
             throw ValidationException::withMessages(['service_id' => ['Defina a duração do serviço antes de agendar.']]);
         }

@@ -45,6 +45,7 @@ Route::middleware(['auth', 'verified', 'tenant.resolve', 'subscription.access'])
     Route::get('solicitacoes/{serviceRequest}', [ServiceRequestController::class, 'show'])->whereNumber('serviceRequest')->name('tenant.requests.show');
     Route::patch('solicitacoes/{serviceRequest}/triagem', [ServiceRequestController::class, 'triage'])->whereNumber('serviceRequest')->name('tenant.requests.triage');
     Route::post('solicitacoes/{serviceRequest}/agendar', [ServiceRequestController::class, 'schedule'])->whereNumber('serviceRequest')->name('tenant.requests.schedule');
+    Route::post('solicitacoes/{serviceRequest}/visitas/{appointment}/concluir', [ServiceRequestController::class, 'completeVisit'])->whereNumber(['serviceRequest', 'appointment'])->name('tenant.requests.visit.complete');
     Route::post('solicitacoes/{serviceRequest}/iniciar', [ServiceRequestController::class, 'start'])->whereNumber('serviceRequest')->name('tenant.requests.start');
     Route::post('solicitacoes/{serviceRequest}/concluir', [ServiceRequestController::class, 'complete'])->whereNumber('serviceRequest')->name('tenant.requests.complete');
     Route::post('solicitacoes/{serviceRequest}/nao-realizada', [ServiceRequestController::class, 'notPerformed'])->whereNumber('serviceRequest')->name('tenant.requests.not-performed');
