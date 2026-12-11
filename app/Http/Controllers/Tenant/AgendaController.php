@@ -52,7 +52,7 @@ class AgendaController extends Controller
             ->where('a.starts_at', '<', $to->utc())
             ->where('a.ends_at', '>', $from->utc())
             ->orderBy('a.starts_at')
-            ->get(['a.id', 'a.service_request_id', 'a.starts_at', 'a.ends_at', 'a.status', 'p.name as professional', 'c.name as customer', 'sv.name as service'])
+            ->get(['a.id', 'a.service_request_id', 'a.starts_at', 'a.ends_at', 'a.status', 'a.customer_confirmed_at', 'a.reminder_sent_at', 'p.name as professional', 'c.name as customer', 'sv.name as service'])
             ->map(function (object $row) use ($tenant): array {
                 $status = AppointmentStatus::from($row->status);
                 // The local instants are converted once per row, not once per field.
@@ -72,6 +72,11 @@ class AgendaController extends Controller
                     'status_label' => $status->label(),
                     'can_change' => $status->isActive(),
                     'starts_at' => $startsLocal->format('Y-m-d H:i'),
+                    // The customer's answer through the reminder link (see Appointment::customerConfirmation()).
+                    'confirmation' => (new Appointment(['status' => $status]))->forceFill([
+                        'customer_confirmed_at' => $row->customer_confirmed_at,
+                        'reminder_sent_at' => $row->reminder_sent_at,
+                    ])->customerConfirmation(),
                 ];
             })
             ->values()

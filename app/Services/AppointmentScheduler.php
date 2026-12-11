@@ -110,7 +110,8 @@ class AppointmentScheduler
             $this->ensureBookable($tenant, $professional, $service, $startsAt, $endsAt, $appointment->getKey());
 
             $previousStart = $appointment->starts_at;
-            $appointment->forceFill(['starts_at' => $startsAt, 'ends_at' => $endsAt])->save();
+            // A new time needs a new answer from the customer and a new reminder: the earlier ones were about another time.
+            $appointment->forceFill(['starts_at' => $startsAt, 'ends_at' => $endsAt, 'customer_confirmed_at' => null, 'reminder_sent_at' => null])->save();
 
             $this->auditLogger->record('appointment.rescheduled', $appointment->tenant, $appointment, [
                 'from' => $previousStart->toIso8601String(),
@@ -124,9 +125,10 @@ class AppointmentScheduler
     }
 
     /**
-     * Cancel an active appointment. The request returns to triage so it can be booked again.
+     * Cancel an active appointment. The request returns to triage so it can be booked again. Without an actor, the
+     * customer cancelled it through the signed link (see AppointmentConfirmation).
      */
-    public function cancel(Appointment $appointment, string $reason, User $actor): Appointment
+    public function cancel(Appointment $appointment, string $reason, ?User $actor): Appointment
     {
         return DB::transaction(function () use ($appointment, $reason, $actor): Appointment {
             $appointment = Appointment::query()->whereKey($appointment->getKey())->lockForUpdate()->firstOrFail();
@@ -139,14 +141,15 @@ class AppointmentScheduler
                 'status' => AppointmentStatus::Cancelled,
                 'cancelling_reason' => $reason,
                 'cancelled_at' => now(),
-                'cancelled_by_user_id' => $actor->getKey(),
+                'cancelled_by_user_id' => $actor?->getKey(),
             ])->save();
 
             $request = ServiceRequest::query()->whereKey($appointment->service_request_id)->lockForUpdate()->firstOrFail();
-            $request->transitionTo(RequestStatus::Triaged, $actor, 'Agendamento cancelado por '.$actor->name.' em '.$appointment->tenant->toLocal(now())->format('d/m/Y H:i').': '.$reason);
+            $request->transitionTo(RequestStatus::Triaged, $actor, 'Agendamento cancelado '.($actor === null ? 'pelo cliente' : 'por '.$actor->name).' em '.$appointment->tenant->toLocal(now())->format('d/m/Y H:i').': '.$reason);
 
             $this->auditLogger->record('appointment.cancelled', $appointment->tenant, $appointment, [
                 'service_request_id' => $request->getKey(),
+                'by' => $actor === null ? 'customer' : 'team',
             ], $actor);
 
             $this->notifier->appointmentCancelled($appointment, $actor);

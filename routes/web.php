@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AppointmentLinkController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LocationController;
@@ -72,6 +73,17 @@ Route::get('/robots.txt', [SiteController::class, 'robots'])->name('site.robots'
 // Municipality lookups of the request form of the sites on their standard address (see LocationController).
 Route::get('/localizacao/municipios', [LocationController::class, 'suggestions'])->middleware('throttle:location-suggest')->name('location.suggest');
 Route::post('/localizacao/municipio', [LocationController::class, 'locate'])->middleware('throttle:location-locate')->name('location.locate');
+
+// The customer's page of an appointment (confirm or cancel), reached only through a signed link. The signature is
+// checked before the appointment is read, and the stamp ties the link to the appointment's current start.
+Route::prefix('agendamento/{appointment}/{stamp}')
+    ->whereNumber(['appointment', 'stamp'])
+    ->middleware(['signed:relative', 'throttle:30,1'])
+    ->group(function () {
+        Route::get('/', [AppointmentLinkController::class, 'show'])->name('appointment.customer.show');
+        Route::post('confirmar', [AppointmentLinkController::class, 'confirm'])->name('appointment.customer.confirm');
+        Route::post('cancelar', [AppointmentLinkController::class, 'cancel'])->name('appointment.customer.cancel');
+    });
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)

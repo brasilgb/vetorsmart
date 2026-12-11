@@ -1,4 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
 import { Field, selectClass } from '@/components/vetor-smart/field';
 import { PageHeader } from '@/components/vetor-smart/page-header';
 import { ConfirmAction } from '@/components/vetor-smart/confirm-action';
@@ -9,6 +10,7 @@ import { index as requestsIndex, triage, schedule, start, complete, notPerformed
 import { show as customerShow } from '@/routes/tenant/customers';
 import { index as agendaIndex } from '@/routes/tenant/agenda';
 import { TraceabilityRows, type Traceability } from '@/components/vetor-smart/traceability';
+import { ConfirmationBadge, type CustomerConfirmation } from '@/components/vetor-smart/confirmation-badge';
 
 type RequestDetail = Traceability & {
     id: number;
@@ -48,7 +50,16 @@ type RequestDetail = Traceability & {
 type Props = {
     request: RequestDetail;
     events: { id: number; type: string; to_status: string | null; note: string | null; user: string | null; at: string }[];
-    appointments: { id: number; starts_at: string; date: string; professional: string | null; status: string }[];
+    appointments: {
+        id: number;
+        starts_at: string;
+        date: string;
+        professional: string | null;
+        status: string;
+        confirmation: CustomerConfirmation;
+        customer_link: string | null;
+        whatsapp_url: string | null;
+    }[];
     services: { id: number; name: string; duration_minutes: number | null }[];
     professionals: { id: number; name: string; service_ids: number[] }[];
     assignees: { id: number; name: string }[];
@@ -119,10 +130,23 @@ export default function RequestShow({ request, events, appointments, services, p
                         ) : (
                             <ul className="grid gap-2 text-sm">
                                 {appointments.map((appointment) => (
-                                    <li key={appointment.id} className="rounded-md border border-vs-border/70 p-3">
-                                        {appointment.starts_at} · {appointment.professional ?? '—'} · <span className="font-medium">{appointment.status}</span>
-                                        {' · '}
-                                        <Link href={agendaIndex.url({ query: { view: 'day', date: appointment.date } })} className="font-medium text-vs-link hover:underline">Ver na agenda</Link>
+                                    <li key={appointment.id} className="grid gap-2 rounded-md border border-vs-border/70 p-3">
+                                        <p>
+                                            {appointment.starts_at} · {appointment.professional ?? '—'} · <span className="font-medium">{appointment.status}</span>
+                                            {' · '}
+                                            <Link href={agendaIndex.url({ query: { view: 'day', date: appointment.date } })} className="font-medium text-vs-link hover:underline">Ver na agenda</Link>
+                                        </p>
+                                        <ConfirmationBadge confirmation={appointment.confirmation} />
+                                        {(appointment.whatsapp_url || appointment.customer_link) && (
+                                            <div className="flex flex-wrap gap-2">
+                                                {appointment.whatsapp_url && (
+                                                    <Button asChild size="sm" variant="outline">
+                                                        <a href={appointment.whatsapp_url} target="_blank" rel="noopener noreferrer">Enviar lembrete no WhatsApp</a>
+                                                    </Button>
+                                                )}
+                                                {appointment.customer_link && <CopyLinkButton url={appointment.customer_link} />}
+                                            </div>
+                                        )}
                                     </li>
                                 ))}
                             </ul>
@@ -317,5 +341,28 @@ export default function RequestShow({ request, events, appointments, services, p
                 </Card>
             </div>
         </>
+    );
+}
+
+/**
+ * Copies the customer's confirmation link, for sending through another channel (SMS, another messenger).
+ */
+function CopyLinkButton({ url }: { url: string }) {
+    const [copied, setCopied] = useState(false);
+
+    return (
+        <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+                void navigator.clipboard?.writeText(url).then(() => {
+                    setCopied(true);
+                    window.setTimeout(() => setCopied(false), 2000);
+                });
+            }}
+        >
+            <span aria-live="polite">{copied ? 'Link copiado' : 'Copiar link de confirmação'}</span>
+        </Button>
     );
 }

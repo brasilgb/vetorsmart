@@ -14,6 +14,7 @@ use App\Http\Requests\Tenant\Operations\ReasonRequest;
 use App\Http\Requests\Tenant\Operations\ScheduleAppointmentRequest;
 use App\Http\Requests\Tenant\Operations\StoreServiceRequestRequest;
 use App\Http\Requests\Tenant\Operations\TriageServiceRequestRequest;
+use App\Models\Appointment;
 use App\Models\Customer;
 use App\Models\Professional;
 use App\Models\Service;
@@ -21,6 +22,7 @@ use App\Models\ServiceRequest;
 use App\Models\TenantUser;
 use App\Models\User;
 use App\Services\AppointmentScheduler;
+use App\Services\Operations\AppointmentLink;
 use App\Services\ServiceRequestService;
 use App\Services\Tenancy\TenantContext;
 use App\Support\Money;
@@ -161,7 +163,7 @@ class ServiceRequestController extends Controller
         return to_route('tenant.requests.show', ['serviceRequest' => $serviceRequest->getKey()]);
     }
 
-    public function show(TenantContext $context, int $serviceRequest): Response
+    public function show(TenantContext $context, int $serviceRequest, AppointmentLink $links): Response
     {
         $record = $this->findRequest($context, $serviceRequest);
 
@@ -208,13 +210,22 @@ class ServiceRequestController extends Controller
                 'user' => $event->user?->name,
                 'at' => $tenant->toLocal($event->created_at)->format('d/m/Y H:i'),
             ])->values()->all(),
-            'appointments' => $record->appointments->map(fn ($appointment): array => [
-                'id' => $appointment->id,
-                'starts_at' => $tenant->toLocal($appointment->starts_at)->format('d/m/Y H:i'),
-                'date' => $tenant->toLocal($appointment->starts_at)->format('Y-m-d'),
-                'professional' => $appointment->professional?->name,
-                'status' => $appointment->status->label(),
-            ])->values()->all(),
+            'appointments' => $record->appointments->map(function (Appointment $appointment) use ($tenant, $record, $links): array {
+                $when = $tenant->toLocal($appointment->starts_at)->format('d/m/Y H:i');
+                // The customer's link exists only while the customer can still answer: active and not started.
+                $open = $appointment->status->isActive() && $appointment->starts_at->isFuture();
+
+                return [
+                    'id' => $appointment->id,
+                    'starts_at' => $when,
+                    'date' => $tenant->toLocal($appointment->starts_at)->format('Y-m-d'),
+                    'professional' => $appointment->professional?->name,
+                    'status' => $appointment->status->label(),
+                    'confirmation' => $appointment->customerConfirmation(),
+                    'customer_link' => $open ? $links->show($appointment) : null,
+                    'whatsapp_url' => $open ? $links->whatsapp($appointment, $record->customer->whatsapp ?? $record->customer->phone, $tenant->settings?->business_name ?: $tenant->name, $record->service->name ?? 'atendimento', $when) : null,
+                ];
+            })->values()->all(),
             'assignees' => $this->assignees($record->tenant_id),
             'services' => Service::query()->forTenant($record->tenant_id)->where('active', true)->orderBy('name')->get(['id', 'name', 'duration_minutes'])->all(),
             'professionals' => Professional::query()->forTenant($record->tenant_id)->where('active', true)->orderBy('name')

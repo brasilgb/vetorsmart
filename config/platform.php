@@ -30,6 +30,12 @@ return [
     'site_request_lock_wait' => (int) env('PLATFORM_SITE_REQUEST_LOCK_WAIT', 10),
 
     /*
+    | Hours before an appointment when its customer gets the reminder e-mail with the link to confirm or cancel it
+    | (appointments:remind, every fifteen minutes). Between 3 and 72.
+    */
+    'appointment_reminder_hours' => (int) env('PLATFORM_APPOINTMENT_REMINDER_HOURS', 24),
+
+    /*
     | Time zone used to present platform-level records (RootAdmin console, audit trail). Instants stay in UTC
     | in the database; companies keep their own time zone for their own screens.
     */
