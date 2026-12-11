@@ -69,6 +69,7 @@ type Props = {
     quotes: QuoteRow[];
     can_create_quote: boolean;
     suggested_kind: 'service' | 'evaluation';
+    review_whatsapp_url: string | null;
     requires_evaluation: boolean;
     services: { id: number; name: string; duration_minutes: number | null }[];
     professionals: { id: number; name: string; service_ids: number[] }[];
@@ -89,7 +90,7 @@ const priorities = [
     { value: 'urgent', label: 'Urgente' },
 ];
 
-export default function RequestShow({ request, events, appointments, quotes, can_create_quote, suggested_kind, requires_evaluation, services, professionals, assignees }: Props) {
+export default function RequestShow({ request, events, appointments, quotes, can_create_quote, suggested_kind, requires_evaluation, review_whatsapp_url, services, professionals, assignees }: Props) {
     const triageForm = useForm({ service_id: request.service_id ? String(request.service_id) : '', priority: request.priority_value });
     const scheduleForm = useForm<Record<string, string>>({ kind: suggested_kind, professional_id: '', date: '', time: '' });
     const visitForm = useForm({ findings: '' });
@@ -134,6 +135,16 @@ export default function RequestShow({ request, events, appointments, quotes, can
                             {request.closing_reason && <div><dt className="text-vs-muted">Motivo do encerramento</dt><dd className="text-vs-text">{request.closing_reason}</dd></div>}
                         </dl>
                     </Card>
+
+                    {review_whatsapp_url && (
+                        <Card className="grid gap-2 border-vs-border/70 p-5 shadow-sm">
+                            <h2 className="text-base font-semibold text-vs-text">Avaliação do cliente</h2>
+                            <p className="text-sm text-vs-muted">O cliente recebeu o link de avaliação no e-mail de conclusão. Reforce pelo WhatsApp enquanto o atendimento está fresco na memória.</p>
+                            <Button asChild size="sm" variant="outline" className="w-fit">
+                                <a href={review_whatsapp_url} target="_blank" rel="noopener noreferrer">Pedir avaliação no WhatsApp</a>
+                            </Button>
+                        </Card>
+                    )}
 
                     <QuotesCard requestId={request.id} quotes={quotes} canCreate={can_create_quote} />
 

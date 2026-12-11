@@ -51,6 +51,16 @@ class TenantSetting extends Model
     }
 
     /**
+     * The company's "write a review" link on Google, when set (validated as a Google address when saved).
+     */
+    public function googleReviewUrl(): ?string
+    {
+        $url = ($this->settings ?? [])['google_review_url'] ?? null;
+
+        return is_string($url) && str_starts_with($url, 'https://') ? $url : null;
+    }
+
+    /**
      * Minutes kept free between two appointments of the same professional, for the travel between customers. Zero
      * means appointments may follow each other directly.
      */

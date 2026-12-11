@@ -21,6 +21,7 @@ use App\Models\Professional;
 use App\Models\Quote;
 use App\Models\Service;
 use App\Models\ServiceRequest;
+use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
 use App\Services\AppointmentScheduler;
@@ -29,6 +30,7 @@ use App\Services\Operations\QuoteLink;
 use App\Services\ServiceRequestService;
 use App\Services\Tenancy\TenantContext;
 use App\Support\Money;
+use App\Support\WhatsApp;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -257,6 +259,7 @@ class ServiceRequestController extends Controller
                 ];
             })->values()->all(),
             'can_create_quote' => $record->status->isOpen(),
+            'review_whatsapp_url' => $this->reviewWhatsApp($record, $tenant),
             'suggested_kind' => $scheduler->suggestedKind($record, $record->service)->value,
             'requires_evaluation' => (bool) $record->service?->requires_evaluation,
             'assignees' => $this->assignees($record->tenant_id),
@@ -456,5 +459,22 @@ class ServiceRequestController extends Controller
     private function findRequest(TenantContext $context, int $serviceRequestId): ServiceRequest
     {
         return ServiceRequest::query()->forTenant($context->requireTenant())->whereKey($serviceRequestId)->firstOrFail();
+    }
+
+    /**
+     * The WhatsApp message asking a customer of a completed service for a Google review, when the company set its link.
+     */
+    private function reviewWhatsApp(ServiceRequest $record, Tenant $tenant): ?string
+    {
+        $reviewUrl = $tenant->settings?->googleReviewUrl();
+
+        if ($record->status !== RequestStatus::Completed || $reviewUrl === null || $record->customer === null) {
+            return null;
+        }
+
+        $business = $tenant->settings->business_name ?: $tenant->name;
+        $first = str($record->customer->name)->before(' ')->value();
+
+        return WhatsApp::url($record->customer->whatsapp ?? $record->customer->phone, "Olá, {$first}! Aqui é da {$business}. Obrigado por confiar no nosso trabalho. Se puder, deixe sua avaliação no Google, leva um minuto e nos ajuda muito: {$reviewUrl}");
     }
 }
