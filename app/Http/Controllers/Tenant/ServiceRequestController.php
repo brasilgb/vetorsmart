@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Enums\CustomerStatus;
 use App\Enums\MembershipStatus;
+use App\Enums\QuoteStatus;
 use App\Enums\RequestOrigin;
 use App\Enums\RequestStatus;
 use App\Enums\UserStatus;
@@ -17,12 +18,14 @@ use App\Http\Requests\Tenant\Operations\TriageServiceRequestRequest;
 use App\Models\Appointment;
 use App\Models\Customer;
 use App\Models\Professional;
+use App\Models\Quote;
 use App\Models\Service;
 use App\Models\ServiceRequest;
 use App\Models\TenantUser;
 use App\Models\User;
 use App\Services\AppointmentScheduler;
 use App\Services\Operations\AppointmentLink;
+use App\Services\Operations\QuoteLink;
 use App\Services\ServiceRequestService;
 use App\Services\Tenancy\TenantContext;
 use App\Support\Money;
@@ -163,13 +166,13 @@ class ServiceRequestController extends Controller
         return to_route('tenant.requests.show', ['serviceRequest' => $serviceRequest->getKey()]);
     }
 
-    public function show(TenantContext $context, int $serviceRequest, AppointmentLink $links): Response
+    public function show(TenantContext $context, int $serviceRequest, AppointmentLink $links, QuoteLink $quoteLinks): Response
     {
         $record = $this->findRequest($context, $serviceRequest);
 
         $this->authorize('view', $record);
 
-        $record->load(['assignee:id,name', 'customer:id,name,phone,whatsapp', 'service:id,name,duration_minutes', 'professional:id,name', 'events.user:id,name', 'appointments.professional:id,name', 'municipality', ...ServiceRequest::attendanceRelations($record->tenant_id)]);
+        $record->load(['assignee:id,name', 'customer:id,name,phone,whatsapp', 'service:id,name,duration_minutes', 'professional:id,name', 'events.user:id,name', 'appointments.professional:id,name', 'quotes', 'municipality', ...ServiceRequest::attendanceRelations($record->tenant_id)]);
 
         $tenant = $context->requireTenant();
 
@@ -226,6 +229,30 @@ class ServiceRequestController extends Controller
                     'whatsapp_url' => $open ? $links->whatsapp($appointment, $record->customer->whatsapp ?? $record->customer->phone, $tenant->settings?->business_name ?: $tenant->name, $record->service->name ?? 'atendimento', $when) : null,
                 ];
             })->values()->all(),
+            'quotes' => $record->quotes->map(function (Quote $quote) use ($tenant, $record, $quoteLinks): array {
+                $quote->setRelation('tenant', $tenant);
+                $awaits = $quote->awaitsCustomer();
+                $total = Money::format($quote->total_cents);
+
+                return [
+                    'id' => $quote->id,
+                    'number' => $quote->number,
+                    'status' => $quote->presentedStatus(),
+                    'total' => $total,
+                    'valid_until' => $quote->valid_until->format('d/m/Y'),
+                    'sent_at' => $quote->sent_at === null ? null : $tenant->toLocal($quote->sent_at)->format('d/m/Y H:i'),
+                    'decided_at' => $quote->decided_at === null ? null : $tenant->toLocal($quote->decided_at)->format('d/m/Y H:i'),
+                    'decision_reason' => $quote->decision_reason,
+                    'customer_link' => $quote->sent_at !== null && $quote->status !== QuoteStatus::Draft ? $quoteLinks->show($quote) : null,
+                    'whatsapp_url' => $awaits ? $quoteLinks->whatsapp($quote, $record->customer->whatsapp ?? $record->customer->phone, $tenant->settings?->business_name ?: $tenant->name, $total) : null,
+                    'can_edit' => $quote->status === QuoteStatus::Draft,
+                    'can_send' => $quote->status === QuoteStatus::Draft && $record->status->isOpen(),
+                    'can_record_answer' => $awaits,
+                    'can_cancel' => in_array($quote->status, [QuoteStatus::Draft, QuoteStatus::Sent], true),
+                    'can_revise' => $quote->status !== QuoteStatus::Draft && $record->status->isOpen(),
+                ];
+            })->values()->all(),
+            'can_create_quote' => $record->status->isOpen(),
             'assignees' => $this->assignees($record->tenant_id),
             'services' => Service::query()->forTenant($record->tenant_id)->where('active', true)->orderBy('name')->get(['id', 'name', 'duration_minutes'])->all(),
             'professionals' => Professional::query()->forTenant($record->tenant_id)->where('active', true)->orderBy('name')

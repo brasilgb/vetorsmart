@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Enums\MembershipStatus;
 use App\Enums\NotificationCategory;
+use App\Enums\QuoteStatus;
 use App\Enums\TenantRole;
 use App\Enums\UserStatus;
 use App\Models\Appointment;
 use App\Models\AssistantConversation;
 use App\Models\Customer;
+use App\Models\Quote;
 use App\Models\ServiceRequest;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
@@ -18,6 +20,8 @@ use App\Models\TenantUser;
 use App\Models\User;
 use App\Notifications\OperationalMail;
 use App\Services\Operations\AppointmentLink;
+use App\Services\Operations\QuoteLink;
+use App\Support\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -39,7 +43,7 @@ class OperationalNotifier
      */
     public const string CUSTOMER_EMAILS_SETTING = 'customer_emails';
 
-    public function __construct(private AppointmentLink $links) {}
+    public function __construct(private AppointmentLink $links, private QuoteLink $quoteLinks) {}
 
     /**
      * A new service request, from the panel, the public site or the assistant.
@@ -146,6 +150,48 @@ class OperationalNotifier
                 title: $this->name($appointment->serviceRequest?->customer).' confirmou o atendimento de '.$when->format('d/m/Y \à\s H:i'),
                 body: ($appointment->serviceRequest->service->name ?? 'Atendimento').($appointment->professional ? ' · '.$appointment->professional->name : ''),
                 path: route('tenant.agenda.index', ['view' => 'day', 'date' => $when->format('Y-m-d')], false),
+            );
+        });
+    }
+
+    /**
+     * A quote sent: the customer gets it by e-mail with the link to read and approve it. The team member who sent it
+     * already knows, so the team is not notified.
+     */
+    public function quoteSent(Quote $quote, ?User $actor): void
+    {
+        $this->withActor($actor)->afterCommit("quote.sent:{$quote->getKey()}:{$quote->sent_at?->getTimestamp()}", $quote->tenant_id, function () use ($quote): void {
+            $quote->loadMissing(['tenant.settings', 'serviceRequest.customer']);
+            $tenant = $quote->tenant;
+
+            $this->notifyCustomer($tenant, $quote->serviceRequest?->customer,
+                subject: 'Proposta nº '.$quote->number,
+                lines: [
+                    $this->businessName($tenant).' enviou a proposta nº '.$quote->number.' para o seu pedido.',
+                    'Valor total: '.Money::format($quote->total_cents).'.',
+                    'Válida até '.$quote->valid_until->format('d/m/Y').'.',
+                    'Abra a proposta para ver os itens e as condições, e aprovar ou recusar.',
+                ],
+                actionText: 'Ver proposta',
+                actionUrl: $this->quoteLinks->show($quote),
+            );
+        });
+    }
+
+    /**
+     * The customer approved or rejected a quote (through the link, or the team recorded the answer): the team is told,
+     * except the member who recorded it.
+     */
+    public function quoteDecided(Quote $quote, ?User $actor): void
+    {
+        $this->withActor($actor)->afterCommit("quote.decided:{$quote->getKey()}", $quote->tenant_id, function () use ($quote, $actor): void {
+            $quote->loadMissing(['tenant.settings', 'serviceRequest.customer']);
+            $approved = $quote->status === QuoteStatus::Approved;
+
+            $this->notifyTeam($quote->tenant, NotificationCategory::QuoteDecided, $actor,
+                title: 'Proposta nº '.$quote->number.' '.($approved ? 'aprovada' : 'recusada').' por '.$this->name($quote->serviceRequest?->customer),
+                body: Money::format($quote->total_cents).($quote->decision_reason ? ' · Motivo: '.$quote->decision_reason : ''),
+                path: route('tenant.requests.show', ['serviceRequest' => $quote->service_request_id], false),
             );
         });
     }

@@ -11,6 +11,7 @@ import { show as customerShow } from '@/routes/tenant/customers';
 import { index as agendaIndex } from '@/routes/tenant/agenda';
 import { TraceabilityRows, type Traceability } from '@/components/vetor-smart/traceability';
 import { ConfirmationBadge, type CustomerConfirmation } from '@/components/vetor-smart/confirmation-badge';
+import { QuotesCard, type QuoteRow } from '@/components/vetor-smart/quotes-card';
 
 type RequestDetail = Traceability & {
     id: number;
@@ -60,6 +61,8 @@ type Props = {
         customer_link: string | null;
         whatsapp_url: string | null;
     }[];
+    quotes: QuoteRow[];
+    can_create_quote: boolean;
     services: { id: number; name: string; duration_minutes: number | null }[];
     professionals: { id: number; name: string; service_ids: number[] }[];
     assignees: { id: number; name: string }[];
@@ -68,6 +71,7 @@ type Props = {
 /** Names of history entries that do not change the status. */
 const eventLabels: Record<string, string> = {
     assigned: 'Responsável alterado',
+    quote: 'Proposta',
     realized_amount: 'Valor realizado',
 };
 
@@ -78,7 +82,7 @@ const priorities = [
     { value: 'urgent', label: 'Urgente' },
 ];
 
-export default function RequestShow({ request, events, appointments, services, professionals, assignees }: Props) {
+export default function RequestShow({ request, events, appointments, quotes, can_create_quote, services, professionals, assignees }: Props) {
     const triageForm = useForm({ service_id: request.service_id ? String(request.service_id) : '', priority: request.priority_value });
     const scheduleForm = useForm<Record<string, string>>({ professional_id: '', date: '', time: '' });
     const reasonForm = useForm({ reason: '' });
@@ -122,6 +126,8 @@ export default function RequestShow({ request, events, appointments, services, p
                             {request.closing_reason && <div><dt className="text-vs-muted">Motivo do encerramento</dt><dd className="text-vs-text">{request.closing_reason}</dd></div>}
                         </dl>
                     </Card>
+
+                    <QuotesCard requestId={request.id} quotes={quotes} canCreate={can_create_quote} />
 
                     <Card className="grid gap-3 border-vs-border/70 p-5 shadow-sm">
                         <h2 className="text-base font-semibold text-vs-text">Atendimentos</h2>

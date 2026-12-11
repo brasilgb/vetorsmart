@@ -5,6 +5,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\Portal\PortalController;
+use App\Http\Controllers\QuoteLinkController;
 use App\Http\Controllers\Site\AssistantController;
 use App\Http\Controllers\Site\SiteController;
 use App\Http\Controllers\Site\SiteMediaController;
@@ -83,6 +84,17 @@ Route::prefix('agendamento/{appointment}/{stamp}')
         Route::get('/', [AppointmentLinkController::class, 'show'])->name('appointment.customer.show');
         Route::post('confirmar', [AppointmentLinkController::class, 'confirm'])->name('appointment.customer.confirm');
         Route::post('cancelar', [AppointmentLinkController::class, 'cancel'])->name('appointment.customer.cancel');
+    });
+
+// The customer's page of a quote (read, approve or reject), reached only through a signed link. The stamp ties the link
+// to the sending of the quote.
+Route::prefix('proposta/{quote}/{stamp}')
+    ->whereNumber(['quote', 'stamp'])
+    ->middleware(['signed:relative', 'throttle:30,1'])
+    ->group(function () {
+        Route::get('/', [QuoteLinkController::class, 'show'])->name('quote.customer.show');
+        Route::post('aprovar', [QuoteLinkController::class, 'approve'])->name('quote.customer.approve');
+        Route::post('recusar', [QuoteLinkController::class, 'reject'])->name('quote.customer.reject');
     });
 
 Route::middleware(['auth', 'verified'])->group(function () {

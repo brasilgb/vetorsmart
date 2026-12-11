@@ -3,6 +3,7 @@
 namespace App\Services\Operations;
 
 use App\Models\Appointment;
+use App\Support\WhatsApp;
 use Illuminate\Support\Facades\URL;
 
 /**
@@ -36,20 +37,8 @@ class AppointmentLink
      */
     public function whatsapp(Appointment $appointment, ?string $number, string $business, string $service, string $when): ?string
     {
-        $digits = preg_replace('/\D+/', '', (string) $number) ?? '';
-
-        if (strlen($digits) === 10 || strlen($digits) === 11) {
-            $digits = '55'.$digits;
-        }
-
-        if (! str_starts_with($digits, '55') || strlen($digits) < 12 || strlen($digits) > 13) {
-            return null;
-        }
-
-        $text = "Olá! Aqui é da {$business}. Lembrete do seu atendimento ({$service}) em {$when}. "
-            .'Confirme sua presença ou cancele por este link: '.$this->show($appointment);
-
-        return 'https://wa.me/'.$digits.'?text='.rawurlencode($text);
+        return WhatsApp::url($number, "Olá! Aqui é da {$business}. Lembrete do seu atendimento ({$service}) em {$when}. "
+            .'Confirme sua presença ou cancele por este link: '.$this->show($appointment));
     }
 
     /**
