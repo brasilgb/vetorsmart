@@ -13,6 +13,7 @@ use App\Models\Quote;
 use App\Models\Service;
 use App\Models\ServiceRequest;
 use App\Models\Tenant;
+use App\Models\TenantSetting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -258,6 +259,7 @@ class AppointmentScheduler
 
         $slots = [];
         $now = CarbonImmutable::now();
+        $buffer = $this->travelBuffer($professional->tenant_id);
 
         $windows = $professional->availabilities()
             ->where('weekday', $day->dayOfWeek)
@@ -271,7 +273,7 @@ class AppointmentScheduler
             while ($cursor->addMinutes($service->duration_minutes)->lessThanOrEqualTo($limit)) {
                 $end = $cursor->addMinutes($service->duration_minutes);
 
-                if ($cursor->greaterThan($now) && ! $this->hasConflict($professional, $cursor->utc(), $end->utc(), null)) {
+                if ($cursor->greaterThan($now) && ! $this->hasConflict($professional, $cursor->utc(), $end->utc(), null, buffer: $buffer)) {
                     $slots[] = $cursor->format('H:i');
                 }
 
@@ -312,6 +314,12 @@ class AppointmentScheduler
         if ($this->hasConflict($professional, $startsAt, $endsAt, $ignoreAppointmentId, current: true)) {
             throw ValidationException::withMessages(['starts_at' => ['Este horário já está ocupado para o profissional.']]);
         }
+
+        $buffer = $this->travelBuffer($tenant->getKey());
+
+        if ($buffer > 0 && $this->appointmentOverlaps($professional, $startsAt->subMinutes($buffer), $endsAt->addMinutes($buffer), $ignoreAppointmentId)) {
+            throw ValidationException::withMessages(['starts_at' => ["O profissional precisa de {$buffer} minutos de deslocamento entre um agendamento e outro."]]);
+        }
     }
 
     private function endFor(Service $service, CarbonImmutable $startsAt, AppointmentKind $kind): CarbonImmutable
@@ -347,15 +355,23 @@ class AppointmentScheduler
      * SELECT reads the snapshot taken when the transaction first read, which can predate a booking committed by
      * another session while this one was waiting for the lock. A locking read sees the latest committed rows.
      */
-    private function hasConflict(Professional $professional, CarbonImmutable $startsAt, CarbonImmutable $endsAt, ?int $ignoreAppointmentId, bool $current = false): bool
+    /**
+     * Blocks are compared with the exact times; other appointments also with the travel buffer around them.
+     */
+    private function hasConflict(Professional $professional, CarbonImmutable $startsAt, CarbonImmutable $endsAt, ?int $ignoreAppointmentId, bool $current = false, int $buffer = 0): bool
     {
-        return $this->appointmentOverlaps($professional, $startsAt, $endsAt, $ignoreAppointmentId, $current)
+        return $this->appointmentOverlaps($professional, $startsAt->subMinutes($buffer), $endsAt->addMinutes($buffer), $ignoreAppointmentId, $current)
             || ProfessionalBlock::query()
                 ->where('professional_id', $professional->getKey())
                 ->where('starts_at', '<', $endsAt)
                 ->where('ends_at', '>', $startsAt)
                 ->when($current, fn ($query) => $query->lockForUpdate())
                 ->exists();
+    }
+
+    private function travelBuffer(int $tenantId): int
+    {
+        return TenantSetting::query()->where('tenant_id', $tenantId)->first()?->travelBufferMinutes() ?? 0;
     }
 
     private function appointmentOverlaps(Professional $professional, CarbonImmutable $startsAt, CarbonImmutable $endsAt, ?int $ignoreAppointmentId, bool $current = false): bool
