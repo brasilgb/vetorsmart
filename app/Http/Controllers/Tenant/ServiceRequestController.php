@@ -230,7 +230,8 @@ class ServiceRequestController extends Controller
                     'kind_label' => $appointment->kind->label(),
                     'visit_findings' => $appointment->visit_findings,
                     'can_complete_visit' => $appointment->isVisit() && $appointment->status->isActive() && $record->status === RequestStatus::Scheduled,
-                    'confirmation' => $appointment->customerConfirmation(),
+                    'confirmation' => $appointment->customerConfirmation($tenant->confirmationPolicy()),
+                    'can_team_confirm' => $appointment->awaitsTeam(),
                     'customer_link' => $open ? $links->show($appointment) : null,
                     'whatsapp_url' => $open ? $links->whatsapp($appointment, $record->customer->whatsapp ?? $record->customer->phone, $tenant->settings?->business_name ?: $tenant->name, $record->service->name ?? 'atendimento', $when) : null,
                 ];
@@ -298,6 +299,43 @@ class ServiceRequestController extends Controller
         $appointment = $scheduler->schedule($record, $professional, $request->startsAt($context->requireTenant()), $this->actor($request), $request->kind());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $appointment->isVisit() ? 'Visita técnica agendada.' : 'Atendimento agendado.']);
+
+        return back();
+    }
+
+    /**
+     * The team confirms a booking made by the customer that was waiting for it.
+     */
+    public function confirmAppointment(Request $request, TenantContext $context, AppointmentScheduler $scheduler, int $serviceRequest, int $appointment): RedirectResponse
+    {
+        $record = $this->findRequest($context, $serviceRequest);
+        $this->authorize('manage', $record);
+
+        $booking = Appointment::query()->forTenant($record->tenant_id)->where('service_request_id', $record->getKey())->whereKey($appointment)->firstOrFail();
+        $scheduler->confirmByTeam($booking, $this->actor($request));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Horário confirmado. O cliente recebe a confirmação por e-mail.']);
+
+        return back();
+    }
+
+    /**
+     * The team refuses a booking made by the customer: the time is freed and the request goes back to triage.
+     */
+    public function refuseAppointment(Request $request, TenantContext $context, AppointmentScheduler $scheduler, int $serviceRequest, int $appointment): RedirectResponse
+    {
+        $record = $this->findRequest($context, $serviceRequest);
+        $this->authorize('manage', $record);
+
+        $booking = Appointment::query()->forTenant($record->tenant_id)->where('service_request_id', $record->getKey())->whereKey($appointment)->firstOrFail();
+
+        if (! $booking->awaitsTeam()) {
+            throw ValidationException::withMessages(['appointment' => 'Este horário não está aguardando confirmação.']);
+        }
+
+        $scheduler->cancel($booking, 'Horário não confirmado pela empresa.', $this->actor($request));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Horário recusado e liberado. Combine outro horário com o cliente.']);
 
         return back();
     }

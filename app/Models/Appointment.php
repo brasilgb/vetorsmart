@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\BelongsToTenant;
 use App\Enums\AppointmentKind;
 use App\Enums\AppointmentStatus;
+use App\Enums\ConfirmationPolicy;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -26,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $cancelled_at
  * @property Carbon|null $customer_confirmed_at
  * @property Carbon|null $reminder_sent_at
+ * @property Carbon|null $awaiting_team_at
  */
 #[Fillable(['tenant_id', 'service_request_id', 'professional_id', 'starts_at', 'ends_at', 'status', 'kind', 'origin', 'cancelling_reason', 'cancelled_at', 'cancelled_by_user_id', 'created_by_user_id'])]
 class Appointment extends Model
@@ -68,9 +70,18 @@ class Appointment extends Model
             'cancelled_at' => 'datetime',
             'customer_confirmed_at' => 'datetime',
             'reminder_sent_at' => 'datetime',
+            'awaiting_team_at' => 'datetime',
             'status' => AppointmentStatus::class,
             'kind' => AppointmentKind::class,
         ];
+    }
+
+    /**
+     * Booked by the customer and still waiting for the team to confirm it (policy "Confirmação pela equipe").
+     */
+    public function awaitsTeam(): bool
+    {
+        return $this->status->isActive() && $this->awaiting_team_at !== null;
     }
 
     public function isVisit(): bool
@@ -94,9 +105,17 @@ class Appointment extends Model
      *
      * @return array{key: string, label: string}|null
      */
-    public function customerConfirmation(): ?array
+    public function customerConfirmation(?ConfirmationPolicy $policy = null): ?array
     {
         if (! $this->status->isActive()) {
+            return null;
+        }
+
+        if ($this->awaiting_team_at !== null) {
+            return ['key' => 'awaiting_team', 'label' => 'Aguardando confirmação da equipe'];
+        }
+
+        if ($policy !== null && ! $policy->asksCustomer()) {
             return null;
         }
 

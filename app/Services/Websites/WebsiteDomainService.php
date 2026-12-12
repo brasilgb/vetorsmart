@@ -10,6 +10,7 @@ use App\Models\TenantDomain;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\GrowthEventRecorder;
+use App\Services\OperationalNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -22,12 +23,24 @@ use Illuminate\Validation\ValidationException;
  */
 class WebsiteDomainService
 {
+    /**
+     * Hours a custom domain may stay unverified before another company can register it. A pending name is only a claim;
+     * it never keeps the real owner of the domain out for good.
+     */
+    public const int PENDING_CLAIM_HOURS = 72;
+
+    /**
+     * Daily checks in a row without the TXT record before a verified domain stops serving the site.
+     */
+    public const int MAX_CHECK_FAILURES = 3;
+
     public function __construct(
         private HostnameNormalizer $normalizer,
         private DomainVerifier $verifier,
         private TrustedHosts $trusted,
         private AuditLogger $auditLogger,
         private GrowthEventRecorder $growth,
+        private OperationalNotifier $notifier,
     ) {}
 
     /**
@@ -41,7 +54,7 @@ class WebsiteDomainService
             throw ValidationException::withMessages(['hostname' => 'Informe um domínio válido, como www.suaempresa.com.br.']);
         }
 
-        if ($this->isPlatformName($hostname) || ! $this->isAvailable($hostname)) {
+        if ($this->isPlatformName($hostname) || ! $this->isAvailable($hostname, $tenant)) {
             throw ValidationException::withMessages(['hostname' => 'Este domínio não está disponível.']);
         }
 
@@ -78,7 +91,7 @@ class WebsiteDomainService
             return false;
         }
 
-        $domain->forceFill(['status' => DomainStatus::Verified, 'verified_at' => now()])->save();
+        $domain->forceFill(['status' => DomainStatus::Verified, 'verified_at' => now(), 'last_checked_at' => now(), 'check_failures' => 0])->save();
         $this->trusted->forgetCache();
 
         $tenant = $domain->tenant;
@@ -86,6 +99,40 @@ class WebsiteDomainService
         $this->auditLogger->record('website.domain_verified', $tenant, $domain, [], $actor);
 
         return true;
+    }
+
+    /**
+     * Check a verified custom domain again. The TXT record must stay published: after MAX_CHECK_FAILURES daily checks
+     * in a row without it, the domain stops serving the site (the standard address keeps working) and the owners are
+     * told. A single DNS hiccup never takes a site down. Returns whether the domain is still serving.
+     */
+    public function recheck(TenantDomain $domain): bool
+    {
+        if ($domain->kind !== DomainKind::Custom || $domain->status !== DomainStatus::Verified) {
+            return $domain->isServing();
+        }
+
+        if ($this->verifier->hasVerificationRecord($domain->hostname, $this->expectedRecord($domain))) {
+            $domain->forceFill(['last_checked_at' => now(), 'check_failures' => 0])->save();
+
+            return true;
+        }
+
+        $failures = $domain->check_failures + 1;
+
+        if ($failures < self::MAX_CHECK_FAILURES) {
+            $domain->forceFill(['last_checked_at' => now(), 'check_failures' => $failures])->save();
+
+            return true;
+        }
+
+        $domain->forceFill(['status' => DomainStatus::Failed, 'is_primary' => false, 'last_checked_at' => now(), 'check_failures' => $failures])->save();
+        $this->trusted->forgetCache();
+
+        $this->auditLogger->record('website.domain_lost', $domain->tenant, $domain, ['failures' => $failures], null);
+        $this->notifier->domainLost($domain);
+
+        return false;
     }
 
     /**
@@ -143,9 +190,32 @@ class WebsiteDomainService
         }
     }
 
-    private function isAvailable(string $hostname): bool
+    /**
+     * A hostname is free when nobody holds it, or when another company left it unverified for more than
+     * PENDING_CLAIM_HOURS: that stale claim is released (and recorded) so the real owner can register it.
+     */
+    private function isAvailable(string $hostname, Tenant $tenant): bool
     {
-        return ! TenantDomain::query()->where('hostname', $hostname)->exists();
+        $existing = TenantDomain::query()->where('hostname', $hostname)->first();
+
+        if ($existing === null) {
+            return true;
+        }
+
+        $stale = $existing->kind === DomainKind::Custom
+            && $existing->status !== DomainStatus::Verified
+            && $existing->tenant_id !== $tenant->getKey()
+            && $existing->updated_at !== null
+            && $existing->updated_at->lte(now()->subHours(self::PENDING_CLAIM_HOURS));
+
+        if (! $stale) {
+            return false;
+        }
+
+        $this->auditLogger->record('website.domain_claim_released', $existing->tenant, null, ['reason' => 'unverified', 'hours' => self::PENDING_CLAIM_HOURS], null);
+        $existing->delete();
+
+        return true;
     }
 
     /**

@@ -35,6 +35,7 @@ class QuoteLinkController extends Controller
 
         return response()->view('quote.customer', [
             'business' => $settings?->business_name ?: $tenant->name,
+            'accent' => $settings?->brandAccent() ?? '#2563EB',
             'contact' => array_values(array_filter([
                 filled($settings?->whatsapp) ? 'WhatsApp '.$settings->whatsapp : null,
                 $tenant->phone,

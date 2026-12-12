@@ -59,7 +59,7 @@ Route::domain('{siteHost}')
         Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('site.host.sitemap');
         Route::get('/robots.txt', [SiteController::class, 'robots'])->name('site.host.robots');
         Route::get('/atendimento', [AssistantController::class, 'show'])->name('site.host.assistant.show');
-        Route::post('/atendimento/conversa', [AssistantController::class, 'start'])->middleware('throttle:assistant-public')->name('site.host.assistant.start');
+        Route::post('/atendimento/conversa', [AssistantController::class, 'start'])->middleware(['throttle:assistant-public', 'throttle:assistant-start'])->name('site.host.assistant.start');
         Route::get('/atendimento/mensagens', [AssistantController::class, 'messages'])->middleware('throttle:assistant-public')->name('site.host.assistant.messages');
         Route::post('/atendimento/mensagens', [AssistantController::class, 'send'])->middleware('throttle:assistant-public')->name('site.host.assistant.send');
         Route::get('/localizacao/municipios', [LocationController::class, 'suggestions'])->middleware('throttle:location-suggest')->name('site.host.location.suggest');
@@ -130,7 +130,7 @@ Route::prefix('{segment}/{company}')
         Route::get('solicitar/horarios', [SiteRequestController::class, 'slots'])->middleware('throttle:site-slots')->name('site.request.slots');
         Route::get('midia/{file}', SiteMediaController::class)->where('file', WebsiteMedia::FILE_PATTERN)->name('site.media');
         Route::get('atendimento', [AssistantController::class, 'show'])->name('site.assistant.show');
-        Route::post('atendimento/conversa', [AssistantController::class, 'start'])->middleware('throttle:assistant-public')->name('site.assistant.start');
+        Route::post('atendimento/conversa', [AssistantController::class, 'start'])->middleware(['throttle:assistant-public', 'throttle:assistant-start'])->name('site.assistant.start');
         Route::get('atendimento/mensagens', [AssistantController::class, 'messages'])->middleware('throttle:assistant-public')->name('site.assistant.messages');
         Route::post('atendimento/mensagens', [AssistantController::class, 'send'])->middleware('throttle:assistant-public')->name('site.assistant.send');
     });

@@ -18,7 +18,7 @@
     <meta name="referrer" content="no-referrer">
     <title>{{ $state === 'unavailable' ? 'Link indisponível' : 'Proposta nº '.$number.' · '.$business }}</title>
     <style>
-        :root { --accent: #2563EB; --accent-dark: #1D4ED8; --text: #0B1220; --muted: #475569; --border: #CBD5E1; --ok-tone: #DCFCE7; --ok-ink: #14532D; --warn-tone: #FEF3C7; --warn-ink: #713F12; --danger: #B91C1C; }
+        :root { --accent: {{ $accent ?? '#2563EB' }}; --accent-dark: color-mix(in srgb, var(--accent) 82%, #000); --text: #0B1220; --muted: #475569; --border: #CBD5E1; --ok-tone: #DCFCE7; --ok-ink: #14532D; --warn-tone: #FEF3C7; --warn-ink: #713F12; --danger: #B91C1C; }
         * { box-sizing: border-box; }
         body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--text); background: #F8FAFC; line-height: 1.55; font-size: 16px; }
         main { max-width: 760px; margin: 0 auto; padding: 32px 16px 48px; }

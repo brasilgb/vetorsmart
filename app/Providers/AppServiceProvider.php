@@ -114,8 +114,14 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function configureRateLimiters(): void
     {
-        RateLimiter::for('assistant-public', fn (Request $request): Limit => Limit::perMinute((int) config('assistant.public_requests_per_minute', 30))
-            ->by($request->ip().'|'.(is_string($request->route('segment')) ? $request->route('segment').'/'.$request->route('company') : $request->getHost())));
+        RateLimiter::for('assistant-public', fn (Request $request): array => [
+            Limit::perMinute((int) config('assistant.public_requests_per_minute', 30))->by($request->ip().'|'.$this->siteKey($request)),
+            // All visitors of one site together: a distributed burst cannot flood a company's chat.
+            Limit::perMinute((int) config('assistant.site_requests_per_minute', 600))->by('assistant-site:'.$this->siteKey($request)),
+        ]);
+
+        // New conversations of one site, across every visitor: each one is a stored record of the company.
+        RateLimiter::for('assistant-start', fn (Request $request): Limit => Limit::perHour((int) config('assistant.site_conversations_per_hour', 120))->by('assistant-start:'.$this->siteKey($request)));
 
         // Regional Portal search: generous for people, short enough to make scraping the directory slow.
         RateLimiter::for('portal-search', fn (Request $request): Limit => Limit::perMinute(60)->by('portal:'.$request->ip()));
@@ -124,25 +130,27 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('location-suggest', fn (Request $request): Limit => Limit::perMinute(90)->by('location-suggest:'.$request->ip()));
         RateLimiter::for('location-locate', fn (Request $request): Limit => Limit::perMinute(max(1, (int) config('geolocation.visitor_per_minute', 6)))->by('location-locate:'.$request->ip()));
 
-        // Request form of a public site: a few sends per visitor and company, so the triage queue cannot be flooded.
         // Free times of the request form: a visitor browsing days, never a crawler walking the calendar.
-        RateLimiter::for('site-slots', function (Request $request): array {
-            $site = is_string($request->route('segment')) ? $request->route('segment').'/'.$request->route('company') : $request->getHost();
+        RateLimiter::for('site-slots', fn (Request $request): array => [
+            Limit::perMinute(30)->by('site-slots:'.$request->ip().'|'.$this->siteKey($request)),
+            Limit::perHour(200)->by('site-slots-hour:'.$request->ip().'|'.$this->siteKey($request)),
+        ]);
 
-            return [
-                Limit::perMinute(30)->by('site-slots:'.$request->ip().'|'.$site),
-                Limit::perHour(200)->by('site-slots-hour:'.$request->ip().'|'.$site),
-            ];
-        });
+        // Request form of a public site: a few sends per visitor and company, and a ceiling per company across every
+        // visitor, so the triage queue cannot be flooded from many addresses.
+        RateLimiter::for('site-request', fn (Request $request): array => [
+            Limit::perMinute(3)->by('site-request:'.$request->ip().'|'.$this->siteKey($request)),
+            Limit::perHour(10)->by('site-request-hour:'.$request->ip().'|'.$this->siteKey($request)),
+            Limit::perHour((int) config('platform.site_requests_per_hour', 60))->by('site-request-site:'.$this->siteKey($request)),
+        ]);
+    }
 
-        RateLimiter::for('site-request', function (Request $request): array {
-            $site = is_string($request->route('segment')) ? $request->route('segment').'/'.$request->route('company') : $request->getHost();
-
-            return [
-                Limit::perMinute(3)->by('site-request:'.$request->ip().'|'.$site),
-                Limit::perHour(10)->by('site-request-hour:'.$request->ip().'|'.$site),
-            ];
-        });
+    /**
+     * The public site a request belongs to: /{segment}/{company} on the main domain, or the company's own hostname.
+     */
+    private function siteKey(Request $request): string
+    {
+        return is_string($request->route('segment')) ? $request->route('segment').'/'.$request->route('company') : $request->getHost();
     }
 
     /**

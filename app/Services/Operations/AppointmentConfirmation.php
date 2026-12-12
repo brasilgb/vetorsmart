@@ -55,6 +55,10 @@ class AppointmentConfirmation
                 throw ValidationException::withMessages(['appointment' => 'Este agendamento não pode mais ser confirmado.']);
             }
 
+            if ($appointment->awaitsTeam()) {
+                throw ValidationException::withMessages(['appointment' => 'Este horário ainda aguarda a confirmação da empresa.']);
+            }
+
             if ($appointment->customer_confirmed_at !== null) {
                 return $appointment;
             }
@@ -100,6 +104,8 @@ class AppointmentConfirmation
             ->with(['tenant.settings', 'serviceRequest.customer'])
             ->where('status', AppointmentStatus::Scheduled)
             ->whereNull('reminder_sent_at')
+            // A booking the team has not confirmed yet is not reminded: the customer still waits for that answer.
+            ->whereNull('awaiting_team_at')
             ->where('starts_at', '>', now()->addMinutes(self::MIN_LEAD_MINUTES))
             ->where('starts_at', '<=', now()->addHours($hoursBefore))
             ->where('updated_at', '<=', now()->subMinutes(self::RECENT_BOOKING_MINUTES))

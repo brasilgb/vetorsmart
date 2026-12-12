@@ -27,6 +27,10 @@ return [
 
     'public_requests_per_minute' => 30,
 
+    // Ceilings per company site, across every visitor.
+    'site_requests_per_minute' => (int) env('ASSISTANT_SITE_REQUESTS_PER_MINUTE', 600),
+    'site_conversations_per_hour' => (int) env('ASSISTANT_SITE_CONVERSATIONS_PER_HOUR', 120),
+
     'max_provider_tokens_per_call' => 600,
 
     'max_history_messages_for_provider' => 6,

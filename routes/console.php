@@ -29,6 +29,15 @@ Schedule::command('appointments:remind')
     ->appendOutputTo(storage_path('logs/appointment-reminders.log'));
 
 /*
+| Verified custom domains are checked again once a day: a domain whose TXT record disappeared stops serving the site
+| after a few failed checks in a row, and its owners are told.
+*/
+Schedule::command('domains:recheck')
+    ->dailyAt('04:10')
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/domain-recheck.log'));
+
+/*
 | Billing: trial end, renewal charges, grace period, financial suspension and reconciliation with Efí. Every step is
 | idempotent, so a missed day is caught up on the next run.
 */

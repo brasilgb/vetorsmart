@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { index as requestsIndex, triage, schedule, start, complete, notPerformed, cancel, assign, amount } from '@/routes/tenant/requests';
 import { complete as completeVisit } from '@/routes/tenant/requests/visit';
+import { confirm as confirmAppointment, refuse as refuseAppointment } from '@/routes/tenant/requests/appointment';
 import { show as customerShow } from '@/routes/tenant/customers';
 import { index as agendaIndex } from '@/routes/tenant/agenda';
 import { TraceabilityRows, type Traceability } from '@/components/vetor-smart/traceability';
@@ -62,6 +63,7 @@ type Props = {
         kind_label: string;
         visit_findings: string | null;
         can_complete_visit: boolean;
+        can_team_confirm: boolean;
         confirmation: CustomerConfirmation;
         customer_link: string | null;
         whatsapp_url: string | null;
@@ -165,6 +167,21 @@ export default function RequestShow({ request, events, appointments, quotes, can
                                             <span className="inline-flex w-fit items-center rounded-full bg-vs-tint-orange px-2 py-0.5 text-xs font-medium text-vs-ink-orange">{appointment.kind_label}</span>
                                         )}
                                         <ConfirmationBadge confirmation={appointment.confirmation} />
+                                        {appointment.can_team_confirm && (
+                                            <div className="flex flex-wrap gap-2">
+                                                <Button type="button" size="sm" className="bg-vs-blue text-white hover:bg-vs-blue-hover" onClick={() => router.post(confirmAppointment.url({ serviceRequest: request.id, appointment: appointment.id }), {}, { preserveScroll: true })}>
+                                                    Confirmar horário
+                                                </Button>
+                                                <ConfirmAction
+                                                    trigger={<Button type="button" size="sm" variant="outline" className="text-vs-danger">Recusar</Button>}
+                                                    title="Recusar este horário?"
+                                                    description="O horário é liberado, o cliente recebe o aviso de cancelamento e a solicitação volta para a triagem para você combinar outro horário."
+                                                    confirmLabel="Recusar horário"
+                                                    destructive
+                                                    onConfirm={() => router.post(refuseAppointment.url({ serviceRequest: request.id, appointment: appointment.id }), {}, { preserveScroll: true })}
+                                                />
+                                            </div>
+                                        )}
                                         {appointment.visit_findings && (
                                             <p className="whitespace-pre-line rounded-md bg-vs-surface px-3 py-2 text-vs-text">
                                                 <span className="font-medium">O que foi visto: </span>
