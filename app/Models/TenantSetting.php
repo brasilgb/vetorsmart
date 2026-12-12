@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\BelongsToTenant;
 use App\Enums\ConfirmationPolicy;
+use App\Services\Websites\SegmentTheme;
 use Database\Factories\TenantSettingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -64,6 +65,14 @@ class TenantSetting extends Model
      * Minutes kept free between two appointments of the same professional, for the travel between customers. Zero
      * means appointments may follow each other directly.
      */
+    /**
+     * The company's color, readable on white (4.5:1), for the pages its customers open: the quote and appointment links.
+     */
+    public function brandAccent(): string
+    {
+        return SegmentTheme::readable(SegmentTheme::hex($this->brand_color) ?? '#2563EB');
+    }
+
     public function travelBufferMinutes(): int
     {
         return max(0, min(self::MAX_TRAVEL_BUFFER_MINUTES, (int) (($this->settings ?? [])[self::TRAVEL_BUFFER_SETTING] ?? 0)));

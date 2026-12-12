@@ -36,6 +36,7 @@ class AgendaController extends Controller
         $this->authorize('viewAny', Appointment::class);
 
         $tenant = $context->requireTenant();
+        $policy = $tenant->confirmationPolicy();
         $view = in_array($request->string('view')->value(), ['day', 'week', 'month'], true) ? $request->string('view')->value() : 'week';
         $date = $this->parseDate($request->string('date')->value(), $tenant);
         [$from, $to] = $this->range($view, $date);
@@ -53,8 +54,8 @@ class AgendaController extends Controller
             ->where('a.starts_at', '<', $to->utc())
             ->where('a.ends_at', '>', $from->utc())
             ->orderBy('a.starts_at')
-            ->get(['a.id', 'a.service_request_id', 'a.starts_at', 'a.ends_at', 'a.status', 'a.kind', 'a.customer_confirmed_at', 'a.reminder_sent_at', 'p.name as professional', 'c.name as customer', 'sv.name as service'])
-            ->map(function (object $row) use ($tenant): array {
+            ->get(['a.id', 'a.service_request_id', 'a.starts_at', 'a.ends_at', 'a.status', 'a.kind', 'a.customer_confirmed_at', 'a.reminder_sent_at', 'a.awaiting_team_at', 'p.name as professional', 'c.name as customer', 'sv.name as service'])
+            ->map(function (object $row) use ($tenant, $policy): array {
                 $status = AppointmentStatus::from($row->status);
                 // The local instants are converted once per row, not once per field.
                 $startsLocal = $tenant->toLocal(CarbonImmutable::parse($row->starts_at, 'UTC'));
@@ -77,7 +78,8 @@ class AgendaController extends Controller
                     'confirmation' => (new Appointment(['status' => $status]))->forceFill([
                         'customer_confirmed_at' => $row->customer_confirmed_at,
                         'reminder_sent_at' => $row->reminder_sent_at,
-                    ])->customerConfirmation(),
+                        'awaiting_team_at' => $row->awaiting_team_at,
+                    ])->customerConfirmation($policy),
                 ];
             })
             ->values()

@@ -16,11 +16,13 @@ use App\Services\Websites\PublicSiteContext;
 use App\Services\Websites\SegmentTheme;
 use App\Services\Websites\SiteBooking;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -35,6 +37,11 @@ use Illuminate\Validation\ValidationException;
  */
 class SiteRequestController extends Controller
 {
+    /**
+     * Seconds a person needs at least to fill the form.
+     */
+    public const int MIN_SECONDS_TO_FILL = 3;
+
     public function __construct(private PublicSiteContext $sites) {}
 
     public function show(Request $request, PortalReferral $referral, CampaignTags $campaignTags, VisitorMunicipality $visitorMunicipality, OnlineService $online, SiteBooking $booking): Response
@@ -73,6 +80,8 @@ class SiteRequestController extends Controller
             // One token per form shown: a second send of the same form (double click, reload, slow network) is recognised.
             'sendToken' => is_string(old('envio')) && preg_match('/^[A-Za-z0-9]{40}$/', old('envio')) === 1 ? old('envio') : Str::random(40),
             'homolog' => $site['tenant']->isHomolog(),
+            // When the form was shown, sealed: a send seconds later is a robot (see isTooFast).
+            'startedAt' => Crypt::encryptString((string) now()->getTimestamp()),
         ])->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
@@ -102,8 +111,9 @@ class SiteRequestController extends Controller
         $fromPortal = $referral->fromPortal($request, $site['tenant']);
         $back = redirect()->to($site['base'].'/solicitar');
 
-        // A filled trap field is a robot: it sees the same confirmation, and nothing is saved.
-        if (filled($request->validated('website'))) {
+        // A filled trap field, or a form sent faster than a person can, is a robot: it sees the same confirmation, and
+        // nothing is saved.
+        if (filled($request->validated('website')) || $this->isTooFast($request->validated('inicio'))) {
             return $back->with('site_request_sent', true);
         }
 
@@ -194,6 +204,25 @@ class SiteRequestController extends Controller
         }
 
         return $back->with('site_request_sent', true)->with('site_request_slot', $slotLabel);
+    }
+
+    /**
+     * Whether the form came back too soon after it was shown, or with a stamp that was not issued here. A form without the
+     * stamp (an older page) is accepted; the other protections still apply.
+     */
+    private function isTooFast(mixed $stamp): bool
+    {
+        if (! is_string($stamp) || $stamp === '') {
+            return false;
+        }
+
+        try {
+            $shownAt = (int) Crypt::decryptString($stamp);
+        } catch (DecryptException) {
+            return true;
+        }
+
+        return now()->getTimestamp() - $shownAt < self::MIN_SECONDS_TO_FILL;
     }
 
     /**

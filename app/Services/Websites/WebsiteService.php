@@ -41,7 +41,8 @@ class WebsiteService
                 'name' => $tenant->name,
                 'template' => 'base',
                 'status' => WebsiteStatus::Draft,
-                'draft_content' => WebsiteDraft::defaults(),
+                // A new site starts in the company's color, chosen in Configurações.
+                'draft_content' => [...WebsiteDraft::defaults(), 'accent_color' => SegmentTheme::hex($tenant->settings?->brand_color) ?? WebsiteDraft::defaults()['accent_color']],
             ],
         );
     }
@@ -221,7 +222,19 @@ class WebsiteService
     }
 
     /**
-     * Preview of the current draft. Never stored and never visible to visitors.
+     * Whether the site as it would be published now (draft, catalog and company data) differs from the published
+     * version: the visitors still see the old one until the company publishes again.
+     */
+    public function hasUnpublishedChanges(Tenant $tenant): bool
+    {
+        $website = $this->ensure($tenant);
+        $published = $this->publishedContent($website);
+
+        return $published !== null && $this->previewContent($tenant) != $published;
+    }
+
+    /**
+     * The site as it would be published now (also compared with the published version by hasUnpublishedChanges).
      *
      * @return array<string, mixed>
      */

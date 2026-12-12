@@ -13,6 +13,8 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $tenant_id
  * @property Carbon|null $verified_at
+ * @property Carbon|null $last_checked_at
+ * @property int $check_failures
  * @property string $hostname
  * @property DomainKind $kind
  * @property DomainStatus $status
@@ -20,7 +22,7 @@ use Illuminate\Support\Carbon;
  * @property bool $is_primary
  * @property Carbon|null $retired_at
  */
-#[Fillable(['tenant_id', 'hostname', 'kind', 'status', 'verification_token', 'is_primary', 'verified_at', 'retired_at'])]
+#[Fillable(['tenant_id', 'hostname', 'kind', 'status', 'verification_token', 'is_primary', 'verified_at', 'last_checked_at', 'check_failures', 'retired_at'])]
 class TenantDomain extends Model
 {
     use BelongsToTenant;
@@ -48,6 +50,8 @@ class TenantDomain extends Model
             'status' => DomainStatus::class,
             'is_primary' => 'boolean',
             'verified_at' => 'datetime',
+            'last_checked_at' => 'datetime',
+            'check_failures' => 'integer',
             'retired_at' => 'datetime',
         ];
     }
