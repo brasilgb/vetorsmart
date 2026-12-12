@@ -214,7 +214,18 @@ export default function SettingsIndex({ settings, segments, canEdit }: Props) {
                                 <option value="Y-m-d">aaaa-mm-dd</option>
                             </select>
                         </Field>
-                        <Field id="confirmation_policy" label="Confirmação de agendamento" error={preferences.errors.confirmation_policy}>
+                        <Field
+                            id="confirmation_policy"
+                            label="Confirmação de agendamento"
+                            error={preferences.errors.confirmation_policy}
+                            hint={
+                                preferences.data.confirmation_policy === 'manual'
+                                    ? 'Horários marcados pelo cliente no site ou no assistente ficam reservados até a equipe confirmar ou recusar na solicitação.'
+                                    : preferences.data.confirmation_policy === 'customer_confirmation'
+                                      ? 'O cliente recebe um link para confirmar presença e um lembrete antes do horário.'
+                                      : 'O agendamento já vale; o cliente recebe a confirmação e o lembrete apenas com a opção de cancelar.'
+                            }
+                        >
                             <select id="confirmation_policy" value={preferences.data.confirmation_policy} disabled={disabled} onChange={(e) => preferences.setData('confirmation_policy', e.target.value)} className={selectClass}>
                                 <option value="none">Sem confirmação</option>
                                 <option value="manual">Confirmação pela equipe</option>

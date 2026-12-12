@@ -46,10 +46,12 @@ class AppointmentLinkController extends Controller
             'state' => match (true) {
                 ! $record->status->isActive() => 'cancelled',
                 ! $open => 'closed',
-                $record->customer_confirmed_at !== null => 'confirmed',
+                $record->awaitsTeam() => 'awaiting_team',
+                $record->customer_confirmed_at !== null || ! $tenant->confirmationPolicy()->asksCustomer() => 'confirmed',
                 default => 'pending',
             },
-            'confirmUrl' => $open ? $this->links->confirm($record) : null,
+            'asksCustomer' => $tenant->confirmationPolicy()->asksCustomer(),
+            'confirmUrl' => $open && ! $record->awaitsTeam() && $tenant->confirmationPolicy()->asksCustomer() ? $this->links->confirm($record) : null,
             'cancelUrl' => $open ? $this->links->cancel($record) : null,
         ])->header('X-Robots-Tag', 'noindex, nofollow')->header('Referrer-Policy', 'no-referrer');
     }
