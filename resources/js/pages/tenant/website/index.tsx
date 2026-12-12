@@ -46,6 +46,7 @@ type Props = {
         canonical_url: string | null;
         address_issue: string | null;
         version: number | null;
+        unpublished_changes: boolean;
     };
     draft: SiteDraft;
     options: QuestionsProps['options'] & { colors: { value: string; label: string }[] };
@@ -113,6 +114,16 @@ export default function WebsiteIndex({ website, draft, options, business, locati
                             </p>
                         )}
                         <SiteNotice website={website} />
+                        {website.unpublished_changes && (
+                            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                                <span>Há alterações que os visitantes ainda não veem. Confira a prévia e publique.</span>
+                                {canEdit && (
+                                    <Button type="button" size="sm" className="bg-vs-blue text-white hover:bg-vs-blue-hover" onClick={() => router.post(publish.url(), {}, { preserveScroll: true })}>
+                                        Publicar agora
+                                    </Button>
+                                )}
+                            </div>
+                        )}
                         <div><span className="text-vs-muted">Última publicação:</span> {website.published_at ?? '—'}{website.version ? ` (versão ${website.version})` : ''}</div>
                         <div><span className="text-vs-muted">Último rascunho:</span> {website.updated_at ?? '—'}</div>
                         <div><a href={preview.url()} target="_blank" rel="noopener noreferrer" className="font-medium text-vs-link hover:underline">Ver prévia do rascunho</a></div>

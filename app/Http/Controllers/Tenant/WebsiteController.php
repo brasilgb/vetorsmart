@@ -49,7 +49,7 @@ class WebsiteController extends Controller
         $businessName = $setting === null ? $tenant->name : $setting->business_name;
 
         return Inertia::render('tenant/website/index', [
-            'website' => $presenter->summary($tenant, $website),
+            'website' => [...$presenter->summary($tenant, $website), 'unpublished_changes' => $websites->hasUnpublishedChanges($tenant)],
             'draft' => $draft,
             'options' => [
                 'services' => $catalog->map(fn (Service $service): array => [
