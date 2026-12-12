@@ -14,6 +14,7 @@ use App\Models\Quote;
 use App\Models\ServiceRequest;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
+use App\Models\TenantDomain;
 use App\Models\TenantNotification;
 use App\Models\TenantSetting;
 use App\Models\TenantUser;
@@ -243,6 +244,24 @@ class OperationalNotifier
                 ])),
                 actionText: $reviewUrl === null ? null : 'Avaliar no Google',
                 actionUrl: $reviewUrl,
+            );
+        });
+    }
+
+    /**
+     * A custom domain stopped serving the site because its verification record is gone. Owners and admins are told,
+     * with the way back: publish the record again and verify.
+     */
+    public function domainLost(TenantDomain $domain): void
+    {
+        $this->afterCommit("domain.lost:{$domain->getKey()}:{$domain->last_checked_at?->getTimestamp()}", $domain->tenant_id, function () use ($domain): void {
+            $domain->loadMissing('tenant.settings');
+
+            $this->notifyTeam($domain->tenant, NotificationCategory::AdminNotice, null,
+                title: "O domínio {$domain->hostname} deixou de exibir o seu site",
+                body: 'O registro TXT de verificação não foi encontrado em verificações seguidas. O site continua no endereço VetorSmart. Publique o registro de novo e clique em Verificar em Meu Site.',
+                path: route('tenant.website.index', [], false),
+                roles: [TenantRole::Owner, TenantRole::Admin],
             );
         });
     }

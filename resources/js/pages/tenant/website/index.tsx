@@ -169,7 +169,7 @@ export default function WebsiteIndex({ website, draft, options, business, locati
                                 <div key={item.id} className="grid gap-2 rounded-md border border-vs-border/70 p-4 text-sm">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <span className="font-medium text-vs-text">{item.hostname}{item.is_primary && <span className="ml-2 text-xs text-vs-link">(principal)</span>}</span>
-                                        <span className="text-vs-muted">Domínio próprio · {item.status === 'verified' ? 'Verificado' : 'Aguardando verificação'}</span>
+                                        <span className={item.status === 'failed' ? 'font-medium text-vs-danger' : 'text-vs-muted'}>Domínio próprio · {item.status === 'verified' ? 'Verificado' : item.status === 'failed' ? 'Registro DNS não encontrado: o site não aparece neste endereço' : 'Aguardando verificação'}</span>
                                     </div>
                                     {item.dns && (
                                         <div className="text-vs-muted">
