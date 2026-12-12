@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ConfirmationPolicy;
 use App\Enums\TenantRole;
 use App\Enums\TenantStatus;
 use Carbon\CarbonImmutable;
@@ -118,6 +119,14 @@ class Tenant extends Model
     public function settings(): HasOne
     {
         return $this->hasOne(TenantSetting::class);
+    }
+
+    /**
+     * How the company confirms its appointments (see ConfirmationPolicy).
+     */
+    public function confirmationPolicy(): ConfirmationPolicy
+    {
+        return $this->settings?->confirmation_policy ?? ConfirmationPolicy::CustomerConfirmation;
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AppointmentKind;
 use App\Enums\AppointmentStatus;
+use App\Enums\ConfirmationPolicy;
 use App\Enums\QuoteStatus;
 use App\Enums\RequestStatus;
 use App\Models\Appointment;
@@ -88,6 +89,13 @@ class AppointmentScheduler
                 'created_by_user_id' => $actor?->getKey(),
             ]);
 
+            // A booking made by the customer of a company that confirms its bookings waits for the team.
+            $awaitsTeam = $actor === null && $tenant->confirmationPolicy() === ConfirmationPolicy::Manual;
+
+            if ($awaitsTeam) {
+                $appointment->forceFill(['awaiting_team_at' => now()])->save();
+            }
+
             $request->professional_id = $professional->getKey();
             $request->save();
             $request->transitionTo(RequestStatus::Scheduled, $actor, ($kind === AppointmentKind::Evaluation ? 'Visita técnica agendada para ' : 'Agendado para ').$startsAt->setTimezone($tenant->timezone)->format('d/m/Y H:i').'.');
@@ -96,8 +104,41 @@ class AppointmentScheduler
                 'service_request_id' => $request->getKey(),
                 'professional_id' => $professional->getKey(),
                 'kind' => $kind->value,
+                'awaiting_team' => $awaitsTeam,
             ], $actor);
 
+            if ($awaitsTeam) {
+                $this->notifier->appointmentAwaitingTeam($appointment);
+            } else {
+                $this->notifier->appointmentConfirmed($appointment, $actor);
+            }
+
+            return $appointment;
+        });
+    }
+
+    /**
+     * The team confirms a booking that was waiting for it: the customer then gets the confirmation e-mail. Confirming
+     * twice changes nothing.
+     *
+     * @throws ValidationException
+     */
+    public function confirmByTeam(Appointment $appointment, User $actor): Appointment
+    {
+        return DB::transaction(function () use ($appointment, $actor): Appointment {
+            $appointment = Appointment::query()->with('tenant')->whereKey($appointment->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $appointment->status->isActive()) {
+                throw ValidationException::withMessages(['appointment' => ['Este agendamento não está mais ativo.']]);
+            }
+
+            if ($appointment->awaiting_team_at === null) {
+                return $appointment;
+            }
+
+            $appointment->forceFill(['awaiting_team_at' => null])->save();
+
+            $this->auditLogger->record('appointment.team_confirmed', $appointment->tenant, $appointment, ['service_request_id' => $appointment->service_request_id], $actor);
             $this->notifier->appointmentConfirmed($appointment, $actor);
 
             return $appointment;
@@ -168,7 +209,8 @@ class AppointmentScheduler
 
             $previousStart = $appointment->starts_at;
             // A new time needs a new answer from the customer and a new reminder: the earlier ones were about another time.
-            $appointment->forceFill(['starts_at' => $startsAt, 'ends_at' => $endsAt, 'customer_confirmed_at' => null, 'reminder_sent_at' => null])->save();
+            // The team moving it also confirms it, when it was waiting for the team.
+            $appointment->forceFill(['starts_at' => $startsAt, 'ends_at' => $endsAt, 'customer_confirmed_at' => null, 'reminder_sent_at' => null, 'awaiting_team_at' => null])->save();
 
             $this->auditLogger->record('appointment.rescheduled', $appointment->tenant, $appointment, [
                 'from' => $previousStart->toIso8601String(),

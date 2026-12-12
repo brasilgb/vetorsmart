@@ -2,7 +2,8 @@
     $flash = session('appointment_status');
     $title = match ($state) {
         'pending' => 'Confirme seu atendimento',
-        'confirmed' => 'Presença confirmada',
+        'confirmed' => ($asksCustomer ?? true) ? 'Presença confirmada' : 'Agendamento confirmado',
+        'awaiting_team' => 'Pedido de horário recebido',
         'cancelled' => 'Agendamento cancelado',
         'closed' => 'Agendamento encerrado',
         default => 'Link indisponível',
@@ -17,7 +18,7 @@
     <meta name="referrer" content="no-referrer">
     <title>{{ $title }}{{ isset($business) ? ' · '.$business : '' }}</title>
     <style>
-        :root { --accent: #2563EB; --accent-dark: #1D4ED8; --text: #0B1220; --muted: #475569; --border: #CBD5E1; --ok: #15803D; --ok-tone: #DCFCE7; --warn-tone: #FEF3C7; --danger: #B91C1C; }
+        :root { --accent: {{ $accent ?? '#2563EB' }}; --accent-dark: color-mix(in srgb, var(--accent) 82%, #000); --text: #0B1220; --muted: #475569; --border: #CBD5E1; --ok: #15803D; --ok-tone: #DCFCE7; --warn-tone: #FEF3C7; --danger: #B91C1C; }
         * { box-sizing: border-box; }
         body { margin: 0; min-height: 100vh; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--text); background: #F8FAFC; line-height: 1.55; font-size: 16px; }
         main { max-width: 480px; margin: 0 auto; padding: 32px 16px 48px; }
@@ -61,6 +62,8 @@
                 <p class="notice ok" role="status">Obrigado! A empresa foi avisada de que você confirmou o atendimento.</p>
             @elseif ($flash === 'cancelled')
                 <p class="notice warn" role="status">Seu agendamento foi cancelado e o horário foi liberado. A empresa foi avisada.</p>
+            @elseif ($state === 'awaiting_team')
+                <p class="notice warn">O horário está reservado e aguarda a confirmação da empresa. Você recebe um e-mail quando ela confirmar.</p>
             @elseif ($state === 'closed')
                 <p class="notice warn">Este atendimento já começou ou não pode mais ser alterado por aqui. Fale com a empresa.</p>
             @endif
@@ -74,15 +77,15 @@
                 @endif
             </dl>
 
-            @if ($state === 'pending' || $state === 'confirmed')
+            @if (in_array($state, ['pending', 'confirmed', 'awaiting_team'], true))
                 <div class="actions">
                     @if ($state === 'pending')
                         <form method="POST" action="{{ $confirmUrl }}">
                             @csrf
                             <button type="submit" class="primary">Confirmar presença</button>
                         </form>
-                    @else
-                        <p class="notice ok">Sua presença está confirmada.</p>
+                    @elseif ($state === 'confirmed')
+                        <p class="notice ok">{{ ($asksCustomer ?? true) ? 'Sua presença está confirmada.' : 'Seu agendamento está confirmado.' }}</p>
                     @endif
 
                     <details @if ($errors->has('reason')) open @endif>

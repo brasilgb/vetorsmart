@@ -93,15 +93,52 @@ class OperationalNotifier
                 path: route('tenant.agenda.index', ['view' => 'day', 'date' => $when->format('Y-m-d')], false),
             );
 
+            $asksCustomer = $tenant->confirmationPolicy()->asksCustomer();
+
             $this->notifyCustomer($tenant, $customer,
                 subject: 'Agendamento confirmado: '.$when->format('d/m/Y \à\s H:i'),
                 lines: [
                     ($appointment->isVisit() ? 'Sua visita técnica com ' : 'Seu atendimento com ').$this->businessName($tenant).' está confirmad'.($appointment->isVisit() ? 'a.' : 'o.'),
                     'Serviço: '.$service.'.',
                     'Data e horário: '.$when->format('d/m/Y \à\s H:i').' (horário local da empresa).',
-                    'Use o botão abaixo para confirmar sua presença ou, se não puder comparecer, cancelar.',
+                    $asksCustomer
+                        ? 'Use o botão abaixo para confirmar sua presença ou, se não puder comparecer, cancelar.'
+                        : 'Se não puder comparecer, cancele pelo botão abaixo para liberar o horário.',
                 ],
-                actionText: 'Confirmar presença ou cancelar',
+                actionText: $asksCustomer ? 'Confirmar presença ou cancelar' : 'Ver ou cancelar agendamento',
+                actionUrl: $this->links->show($appointment),
+            );
+        });
+    }
+
+    /**
+     * A booking made by the customer of a company that confirms its bookings: the team is asked to confirm or refuse it,
+     * and the customer is told the time is reserved and waiting for the company.
+     */
+    public function appointmentAwaitingTeam(Appointment $appointment): void
+    {
+        $this->afterCommit("appointment.awaiting_team:{$appointment->getKey()}:{$appointment->starts_at->getTimestamp()}", $appointment->tenant_id, function () use ($appointment): void {
+            $appointment->loadMissing(['tenant.settings', 'serviceRequest.customer', 'serviceRequest.service', 'professional']);
+            $tenant = $appointment->tenant;
+            $when = $tenant->toLocal($appointment->starts_at);
+            $service = $appointment->title($appointment->serviceRequest->service->name ?? null);
+            $customer = $appointment->serviceRequest?->customer;
+
+            $this->notifyTeam($tenant, NotificationCategory::AppointmentConfirmed, null,
+                title: 'Agendamento de '.$when->format('d/m/Y \à\s H:i').' aguardando sua confirmação',
+                body: $service.' · '.$this->name($customer).($appointment->professional ? ' · '.$appointment->professional->name : ''),
+                path: route('tenant.requests.show', ['serviceRequest' => $appointment->service_request_id], false),
+            );
+
+            $this->notifyCustomer($tenant, $customer,
+                subject: 'Pedido de horário recebido: '.$when->format('d/m/Y \à\s H:i'),
+                lines: [
+                    $this->businessName($tenant).' recebeu seu pedido de horário e vai confirmar em breve.',
+                    'Serviço: '.$service.'.',
+                    'Data e horário pedidos: '.$when->format('d/m/Y \à\s H:i').' (horário local da empresa).',
+                    'O horário fica reservado para você. Você recebe outro e-mail quando a empresa confirmar.',
+                ],
+                actionText: 'Ver pedido ou cancelar',
                 actionUrl: $this->links->show($appointment),
             );
         });
@@ -118,6 +155,7 @@ class OperationalNotifier
             $tenant = $appointment->tenant;
             $when = $tenant->toLocal($appointment->starts_at);
             $service = $appointment->title($appointment->serviceRequest->service->name ?? null);
+            $asksCustomer = $tenant->confirmationPolicy()->asksCustomer();
 
             $this->notifyCustomer($tenant, $appointment->serviceRequest?->customer,
                 subject: 'Lembrete: atendimento em '.$when->format('d/m/Y \à\s H:i'),
@@ -126,11 +164,13 @@ class OperationalNotifier
                     'Serviço: '.$service.'.',
                     'Data e horário: '.$when->format('d/m/Y \à\s H:i').' (horário local da empresa).',
                     $appointment->professional ? 'Profissional: '.$appointment->professional->name.'.' : null,
-                    $appointment->customer_confirmed_at === null
-                        ? 'Confirme sua presença pelo botão abaixo. Se não puder comparecer, cancele pelo mesmo link para liberar o horário.'
-                        : 'Sua presença já está confirmada. Se precisar cancelar, use o botão abaixo.',
+                    match (true) {
+                        ! $asksCustomer => 'Se não puder comparecer, cancele pelo botão abaixo para liberar o horário.',
+                        $appointment->customer_confirmed_at === null => 'Confirme sua presença pelo botão abaixo. Se não puder comparecer, cancele pelo mesmo link para liberar o horário.',
+                        default => 'Sua presença já está confirmada. Se precisar cancelar, use o botão abaixo.',
+                    },
                 ])),
-                actionText: $appointment->customer_confirmed_at === null ? 'Confirmar presença' : 'Ver agendamento',
+                actionText: $asksCustomer && $appointment->customer_confirmed_at === null ? 'Confirmar presença' : 'Ver agendamento',
                 actionUrl: $this->links->show($appointment),
             );
         });
