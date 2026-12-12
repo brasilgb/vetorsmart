@@ -187,6 +187,23 @@ test('while billing is in force a company whose subscription does not allow acce
     expect(listedNames(portal(['q' => 'limpeza'])))->toBe(['Em dia']);
 });
 
+test('while billing is in force the public site of a company whose subscription does not allow access goes offline', function () {
+    $company = portalCompany(['name' => 'Inadimplente', 'slug' => 'inadimplente', 'segment' => $this->climate, 'services' => ['Limpeza de split']]);
+    portalCompany(['name' => 'Em dia', 'slug' => 'em-dia', 'segment' => $this->climate, 'services' => ['Limpeza de split']]);
+    app(SubscriptionService::class)->startTrial($company['tenant'], BillingSource::System)->forceFill(['status' => SubscriptionStatus::Suspended])->save();
+    auth()->logout();
+
+    $this->get('/climatizacao/inadimplente')->assertOk();
+
+    config(['platform.billing_enforcement_enabled' => true]);
+    BillingSetting::current()->forceFill(['enforcement_starts_at' => now()->subDay()])->save();
+
+    $this->get('/climatizacao/inadimplente')->assertNotFound();
+    $this->get('/climatizacao/inadimplente/solicitar')->assertNotFound();
+    $this->get('/climatizacao/em-dia')->assertOk();
+    $this->get('/sitemap.xml')->assertOk()->assertSee('/climatizacao/em-dia', false)->assertDontSee('/climatizacao/inadimplente', false);
+});
+
 test('the portal shows only the published version, and never phones, e-mails or the draft', function () {
     $company = portalCompany(['name' => 'Clima Total', 'slug' => 'clima-total', 'segment' => $this->climate, 'about' => 'Texto publicado.', 'phone' => '(19) 3232-9898', 'services' => ['Instalação de split']]);
     $company['tenant']->forceFill(['email' => 'interno@climatotal.test'])->save();
