@@ -29,6 +29,7 @@ type Settings = {
     currency: string;
     date_format: string;
     google_review_url: string | null;
+    travel_buffer_minutes: number;
 };
 
 type Props = {
@@ -88,6 +89,7 @@ export default function SettingsIndex({ settings, segments, canEdit }: Props) {
         date_format: settings.date_format,
         service_modes: settings.service_modes,
         confirmation_policy: settings.confirmation_policy,
+        travel_buffer_minutes: String(settings.travel_buffer_minutes),
         welcome_message: settings.welcome_message ?? '',
     });
 
@@ -217,6 +219,13 @@ export default function SettingsIndex({ settings, segments, canEdit }: Props) {
                                 <option value="none">Sem confirmação</option>
                                 <option value="manual">Confirmação pela equipe</option>
                                 <option value="customer_confirmation">Cliente confirma</option>
+                            </select>
+                        </Field>
+                        <Field id="travel_buffer_minutes" label="Intervalo entre agendamentos" error={preferences.errors.travel_buffer_minutes} hint="Tempo livre que a agenda reserva entre dois atendimentos do mesmo profissional, para o deslocamento.">
+                            <select id="travel_buffer_minutes" value={preferences.data.travel_buffer_minutes} disabled={disabled} onChange={(e) => preferences.setData('travel_buffer_minutes', e.target.value)} className={selectClass}>
+                                {[0, 15, 30, 45, 60, 90, 120].map((minutes) => (
+                                    <option key={minutes} value={minutes}>{minutes === 0 ? 'Sem intervalo' : `${minutes} minutos`}</option>
+                                ))}
                             </select>
                         </Field>
                         <div className="md:col-span-2">

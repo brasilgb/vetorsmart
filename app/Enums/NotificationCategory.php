@@ -13,6 +13,7 @@ enum NotificationCategory: string
     case RequestAssigned = 'request_assigned';
     case AppointmentConfirmed = 'appointment_confirmed';
     case AppointmentCancelled = 'appointment_cancelled';
+    case QuoteDecided = 'quote_decided';
     case AwaitingAttendance = 'awaiting_attendance';
     case AdminNotice = 'admin_notice';
 
@@ -23,6 +24,7 @@ enum NotificationCategory: string
             self::RequestAssigned => 'Solicitação atribuída a você',
             self::AppointmentConfirmed => 'Agendamento confirmado',
             self::AppointmentCancelled => 'Agendamento cancelado',
+            self::QuoteDecided => 'Proposta aprovada ou recusada pelo cliente',
             self::AwaitingAttendance => 'Conversa aguardando atendimento',
             self::AdminNotice => 'Avisos da administração',
         };

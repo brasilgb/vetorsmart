@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Controllers\AppointmentLinkController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\Portal\PortalController;
+use App\Http\Controllers\QuoteLinkController;
 use App\Http\Controllers\Site\AssistantController;
 use App\Http\Controllers\Site\SiteController;
 use App\Http\Controllers\Site\SiteMediaController;
@@ -52,6 +54,7 @@ Route::domain('{siteHost}')
         Route::get('/servicos', [SiteController::class, 'hostServices'])->name('site.host.services');
         Route::get('/solicitar', [SiteRequestController::class, 'show'])->name('site.host.request.show');
         Route::post('/solicitar', [SiteRequestController::class, 'store'])->middleware('throttle:site-request')->name('site.host.request.store');
+        Route::get('/solicitar/horarios', [SiteRequestController::class, 'slots'])->middleware('throttle:site-slots')->name('site.host.request.slots');
         Route::get('/midia/{file}', SiteMediaController::class)->where('file', WebsiteMedia::FILE_PATTERN)->name('site.host.media');
         Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('site.host.sitemap');
         Route::get('/robots.txt', [SiteController::class, 'robots'])->name('site.host.robots');
@@ -72,6 +75,28 @@ Route::get('/robots.txt', [SiteController::class, 'robots'])->name('site.robots'
 // Municipality lookups of the request form of the sites on their standard address (see LocationController).
 Route::get('/localizacao/municipios', [LocationController::class, 'suggestions'])->middleware('throttle:location-suggest')->name('location.suggest');
 Route::post('/localizacao/municipio', [LocationController::class, 'locate'])->middleware('throttle:location-locate')->name('location.locate');
+
+// The customer's page of an appointment (confirm or cancel), reached only through a signed link. The signature is
+// checked before the appointment is read, and the stamp ties the link to the appointment's current start.
+Route::prefix('agendamento/{appointment}/{stamp}')
+    ->whereNumber(['appointment', 'stamp'])
+    ->middleware(['signed:relative', 'throttle:30,1'])
+    ->group(function () {
+        Route::get('/', [AppointmentLinkController::class, 'show'])->name('appointment.customer.show');
+        Route::post('confirmar', [AppointmentLinkController::class, 'confirm'])->name('appointment.customer.confirm');
+        Route::post('cancelar', [AppointmentLinkController::class, 'cancel'])->name('appointment.customer.cancel');
+    });
+
+// The customer's page of a quote (read, approve or reject), reached only through a signed link. The stamp ties the link
+// to the sending of the quote.
+Route::prefix('proposta/{quote}/{stamp}')
+    ->whereNumber(['quote', 'stamp'])
+    ->middleware(['signed:relative', 'throttle:30,1'])
+    ->group(function () {
+        Route::get('/', [QuoteLinkController::class, 'show'])->name('quote.customer.show');
+        Route::post('aprovar', [QuoteLinkController::class, 'approve'])->name('quote.customer.approve');
+        Route::post('recusar', [QuoteLinkController::class, 'reject'])->name('quote.customer.reject');
+    });
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)
@@ -102,6 +127,7 @@ Route::prefix('{segment}/{company}')
         Route::get('servicos', [SiteController::class, 'services'])->name('site.services');
         Route::get('solicitar', [SiteRequestController::class, 'show'])->name('site.request.show');
         Route::post('solicitar', [SiteRequestController::class, 'store'])->middleware('throttle:site-request')->name('site.request.store');
+        Route::get('solicitar/horarios', [SiteRequestController::class, 'slots'])->middleware('throttle:site-slots')->name('site.request.slots');
         Route::get('midia/{file}', SiteMediaController::class)->where('file', WebsiteMedia::FILE_PATTERN)->name('site.media');
         Route::get('atendimento', [AssistantController::class, 'show'])->name('site.assistant.show');
         Route::post('atendimento/conversa', [AssistantController::class, 'start'])->middleware('throttle:assistant-public')->name('site.assistant.start');

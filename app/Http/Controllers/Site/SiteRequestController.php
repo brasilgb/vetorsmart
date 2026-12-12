@@ -14,7 +14,9 @@ use App\Services\Websites\CampaignTags;
 use App\Services\Websites\OnlineService;
 use App\Services\Websites\PublicSiteContext;
 use App\Services\Websites\SegmentTheme;
+use App\Services\Websites\SiteBooking;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -35,7 +37,7 @@ class SiteRequestController extends Controller
 {
     public function __construct(private PublicSiteContext $sites) {}
 
-    public function show(Request $request, PortalReferral $referral, CampaignTags $campaignTags, VisitorMunicipality $visitorMunicipality, OnlineService $online): Response
+    public function show(Request $request, PortalReferral $referral, CampaignTags $campaignTags, VisitorMunicipality $visitorMunicipality, OnlineService $online, SiteBooking $booking): Response
     {
         $site = $this->sites->forRequest($request) ?? abort(404);
         $referral->capture($request, $site['tenant']);
@@ -63,13 +65,37 @@ class SiteRequestController extends Controller
             'municipality' => $municipality,
             'coverage' => $coverage,
             'sent' => (bool) $request->session()->get('site_request_sent', false),
+            'bookedSlot' => $request->session()->get('site_request_slot'),
+            'bookable' => $booking->bookableServiceIds($site['tenant'], $this->publishedServiceIds($content)),
+            'slotsUrl' => $site['base'].'/solicitar/horarios',
+            'firstDay' => $site['tenant']->toLocal(now())->format('Y-m-d'),
+            'lastDay' => $site['tenant']->toLocal(now())->addDays(SiteBooking::DAYS_AHEAD)->format('Y-m-d'),
             // One token per form shown: a second send of the same form (double click, reload, slow network) is recognised.
             'sendToken' => is_string(old('envio')) && preg_match('/^[A-Za-z0-9]{40}$/', old('envio')) === 1 ? old('envio') : Str::random(40),
             'homolog' => $site['tenant']->isHomolog(),
         ])->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
-    public function store(StoreSiteServiceRequest $request, AssistantOperations $operations, ServiceRequestService $requests, PortalReferral $referral, CampaignTags $campaignTags, VisitorMunicipality $visitorMunicipality): RedirectResponse
+    /**
+     * Free times of a published, bookable service on a day, for the time picker of the form. Only times: never who.
+     */
+    public function slots(Request $request, SiteBooking $booking): JsonResponse
+    {
+        $site = $this->sites->forRequest($request) ?? abort(404);
+        $tenant = $site['tenant'];
+        $serviceId = $request->integer('servico');
+        $day = $booking->day($tenant, $request->query('data') === null ? null : (string) $request->query('data'));
+        $bookable = in_array($serviceId, $booking->bookableServiceIds($tenant, $this->publishedServiceIds($site['content'])), true);
+        $service = $bookable ? Service::query()->forTenant($tenant)->whereKey($serviceId)->first() : null;
+
+        $times = $service === null || $day === null ? [] : $booking->times($tenant, $service, $day);
+
+        return response()->json(['times' => $times])
+            ->header('X-Robots-Tag', 'noindex, nofollow')
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function store(StoreSiteServiceRequest $request, AssistantOperations $operations, ServiceRequestService $requests, PortalReferral $referral, CampaignTags $campaignTags, VisitorMunicipality $visitorMunicipality, SiteBooking $booking): RedirectResponse
     {
         $site = $this->sites->forRequest($request) ?? abort(404);
         // Attribution comes only from the arrival recorded on the server; any "origem" sent by the browser is ignored.
@@ -102,28 +128,48 @@ class SiteRequestController extends Controller
             $visitorMunicipality->remember($request, $tenant, $municipality);
         }
 
-        $register = fn (): int => DB::transaction(function () use ($tenant, $request, $operations, $requests, $service, $description, $origin, $campaign, $municipality): int {
+        // A chosen time counts only for a service that offers times on the site, inside the booking window.
+        $slotDay = $service !== null && filled($request->validated('preferred_time')) && in_array($service->getKey(), $booking->bookableServiceIds($tenant, [$service->getKey()]), true)
+            ? $booking->day($tenant, $request->validated('preferred_date'))
+            : null;
+
+        if ($slotDay === null && filled($request->validated('preferred_time'))) {
+            return $back->withInput($request->except('website'))->withErrors(['preferred_time' => 'Escolha um dia e horário da lista.']);
+        }
+
+        $slotTime = $slotDay === null ? null : (string) $request->validated('preferred_time');
+
+        $register = fn (): int => DB::transaction(function () use ($tenant, $request, $operations, $requests, $service, $description, $origin, $campaign, $municipality, $booking, $slotDay, $slotTime): int {
             $customer = $operations->findOrCreateCustomer($tenant, trim((string) $request->validated('name')), (string) $request->phoneDigits());
 
             $serviceRequest = $requests->create($tenant, ['customer_id' => $customer->getKey(), 'description' => $description, 'campaign' => $campaign, 'municipality_id' => $municipality?->id], null, $origin);
 
             if ($service !== null) {
                 try {
-                    $requests->triage($serviceRequest, ['service_id' => $service->getKey()], null);
+                    $serviceRequest = $requests->triage($serviceRequest, ['service_id' => $service->getKey()], null);
                 } catch (ValidationException) {
                     // The service cannot be scheduled now: the request stays in the queue for the team to triage.
                 }
+            }
+
+            if ($slotDay !== null && $slotTime !== null && $service !== null) {
+                $booking->book($tenant, $serviceRequest, $service, $slotDay, $slotTime);
             }
 
             return (int) $serviceRequest->getKey();
         });
 
         $token = $request->validated('envio');
+        $slotLabel = $slotDay === null ? null : ucfirst($slotDay->locale('pt_BR')->isoFormat('dddd, DD/MM')).' às '.$slotTime;
 
-        if (! is_string($token)) {
-            $register();
+        try {
+            if (! is_string($token)) {
+                $register();
 
-            return $back->with('site_request_sent', true);
+                return $back->with('site_request_sent', true)->with('site_request_slot', $slotLabel);
+            }
+        } catch (ValidationException $exception) {
+            return $back->withInput($request->except('website'))->withErrors($exception->errors());
         }
 
         // The same form sent again creates nothing new. The token is marked as used only after the request is saved, so
@@ -141,11 +187,13 @@ class SiteRequestController extends Controller
             if (! Cache::has($key)) {
                 Cache::put($key, $register(), now()->addHours(2));
             }
+        } catch (ValidationException $exception) {
+            return $back->withInput($request->except('website'))->withErrors($exception->errors());
         } finally {
             $lock->release();
         }
 
-        return $back->with('site_request_sent', true);
+        return $back->with('site_request_sent', true)->with('site_request_slot', $slotLabel);
     }
 
     /**

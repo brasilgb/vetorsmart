@@ -6,6 +6,7 @@ use App\Http\Controllers\Tenant\CustomerController;
 use App\Http\Controllers\Tenant\GrowthController;
 use App\Http\Controllers\Tenant\NotificationController;
 use App\Http\Controllers\Tenant\ProfessionalController;
+use App\Http\Controllers\Tenant\QuoteController;
 use App\Http\Controllers\Tenant\ServiceController;
 use App\Http\Controllers\Tenant\ServiceRequestController;
 use App\Http\Controllers\Tenant\SettingsController;
@@ -44,12 +45,23 @@ Route::middleware(['auth', 'verified', 'tenant.resolve', 'subscription.access'])
     Route::get('solicitacoes/{serviceRequest}', [ServiceRequestController::class, 'show'])->whereNumber('serviceRequest')->name('tenant.requests.show');
     Route::patch('solicitacoes/{serviceRequest}/triagem', [ServiceRequestController::class, 'triage'])->whereNumber('serviceRequest')->name('tenant.requests.triage');
     Route::post('solicitacoes/{serviceRequest}/agendar', [ServiceRequestController::class, 'schedule'])->whereNumber('serviceRequest')->name('tenant.requests.schedule');
+    Route::post('solicitacoes/{serviceRequest}/visitas/{appointment}/concluir', [ServiceRequestController::class, 'completeVisit'])->whereNumber(['serviceRequest', 'appointment'])->name('tenant.requests.visit.complete');
     Route::post('solicitacoes/{serviceRequest}/iniciar', [ServiceRequestController::class, 'start'])->whereNumber('serviceRequest')->name('tenant.requests.start');
     Route::post('solicitacoes/{serviceRequest}/concluir', [ServiceRequestController::class, 'complete'])->whereNumber('serviceRequest')->name('tenant.requests.complete');
     Route::post('solicitacoes/{serviceRequest}/nao-realizada', [ServiceRequestController::class, 'notPerformed'])->whereNumber('serviceRequest')->name('tenant.requests.not-performed');
     Route::post('solicitacoes/{serviceRequest}/cancelar', [ServiceRequestController::class, 'cancel'])->whereNumber('serviceRequest')->name('tenant.requests.cancel');
     Route::patch('solicitacoes/{serviceRequest}/responsavel', [ServiceRequestController::class, 'assign'])->whereNumber('serviceRequest')->name('tenant.requests.assign');
     Route::patch('solicitacoes/{serviceRequest}/valor', [ServiceRequestController::class, 'amount'])->whereNumber('serviceRequest')->name('tenant.requests.amount');
+
+    Route::get('solicitacoes/{serviceRequest}/propostas/nova', [QuoteController::class, 'create'])->whereNumber('serviceRequest')->name('tenant.quotes.create');
+    Route::post('solicitacoes/{serviceRequest}/propostas', [QuoteController::class, 'store'])->whereNumber('serviceRequest')->name('tenant.quotes.store');
+    Route::get('propostas/{quote}/editar', [QuoteController::class, 'edit'])->whereNumber('quote')->name('tenant.quotes.edit');
+    Route::patch('propostas/{quote}', [QuoteController::class, 'update'])->whereNumber('quote')->name('tenant.quotes.update');
+    Route::post('propostas/{quote}/enviar', [QuoteController::class, 'send'])->whereNumber('quote')->name('tenant.quotes.send');
+    Route::post('propostas/{quote}/aprovar', [QuoteController::class, 'approve'])->whereNumber('quote')->name('tenant.quotes.approve');
+    Route::post('propostas/{quote}/recusar', [QuoteController::class, 'reject'])->whereNumber('quote')->name('tenant.quotes.reject');
+    Route::post('propostas/{quote}/cancelar', [QuoteController::class, 'cancel'])->whereNumber('quote')->name('tenant.quotes.cancel');
+    Route::post('propostas/{quote}/nova-versao', [QuoteController::class, 'revise'])->whereNumber('quote')->name('tenant.quotes.revise');
 
     Route::get('agenda', [AgendaController::class, 'index'])->name('tenant.agenda.index');
     Route::get('agenda/disponibilidade', [AgendaController::class, 'slots'])->name('tenant.agenda.slots');

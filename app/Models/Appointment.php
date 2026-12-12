@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Concerns\BelongsToTenant;
+use App\Enums\AppointmentKind;
 use App\Enums\AppointmentStatus;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -19,10 +20,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon $starts_at
  * @property Carbon $ends_at
  * @property AppointmentStatus $status
+ * @property AppointmentKind $kind
+ * @property string|null $visit_findings
  * @property string|null $cancelling_reason
  * @property Carbon|null $cancelled_at
+ * @property Carbon|null $customer_confirmed_at
+ * @property Carbon|null $reminder_sent_at
  */
-#[Fillable(['tenant_id', 'service_request_id', 'professional_id', 'starts_at', 'ends_at', 'status', 'origin', 'cancelling_reason', 'cancelled_at', 'cancelled_by_user_id', 'created_by_user_id'])]
+#[Fillable(['tenant_id', 'service_request_id', 'professional_id', 'starts_at', 'ends_at', 'status', 'kind', 'origin', 'cancelling_reason', 'cancelled_at', 'cancelled_by_user_id', 'created_by_user_id'])]
 class Appointment extends Model
 {
     /** @use HasFactory<AppointmentFactory> */
@@ -61,7 +66,44 @@ class Appointment extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'customer_confirmed_at' => 'datetime',
+            'reminder_sent_at' => 'datetime',
             'status' => AppointmentStatus::class,
+            'kind' => AppointmentKind::class,
         ];
+    }
+
+    public function isVisit(): bool
+    {
+        return $this->kind === AppointmentKind::Evaluation;
+    }
+
+    /**
+     * How the appointment is named to the customer and the team: the service, or its technical visit.
+     */
+    public function title(?string $serviceName): string
+    {
+        $service = $serviceName ?? 'Atendimento';
+
+        return $this->isVisit() ? 'Visita técnica · '.$service : $service;
+    }
+
+    /**
+     * The customer's answer to an active appointment, for the panel: confirmed through the link, reminded and still
+     * without an answer, or not yet reminded. Null for an appointment that is no longer active.
+     *
+     * @return array{key: string, label: string}|null
+     */
+    public function customerConfirmation(): ?array
+    {
+        if (! $this->status->isActive()) {
+            return null;
+        }
+
+        return match (true) {
+            $this->customer_confirmed_at !== null => ['key' => 'confirmed', 'label' => 'Cliente confirmou'],
+            $this->reminder_sent_at !== null => ['key' => 'reminded', 'label' => 'Lembrete enviado, sem resposta'],
+            default => ['key' => 'pending', 'label' => 'Aguardando confirmação do cliente'],
+        };
     }
 }

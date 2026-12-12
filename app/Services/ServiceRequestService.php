@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AppointmentKind;
 use App\Enums\AppointmentStatus;
 use App\Enums\DiscoverySource;
 use App\Enums\MembershipStatus;
@@ -122,6 +123,16 @@ class ServiceRequestService
      */
     public function start(ServiceRequest $request, User $actor): ServiceRequest
     {
+        $pendingVisit = Appointment::query()
+            ->where('service_request_id', $request->getKey())
+            ->where('status', AppointmentStatus::Scheduled->value)
+            ->where('kind', AppointmentKind::Evaluation->value)
+            ->exists();
+
+        if ($pendingVisit) {
+            throw ValidationException::withMessages(['status' => ['O agendamento ativo é uma visita técnica: registre o resultado da visita em vez de iniciar o atendimento.']]);
+        }
+
         return $this->move($request, RequestStatus::InProgress, $actor, 'Atendimento iniciado.');
     }
 

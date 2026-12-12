@@ -6,6 +6,7 @@ use App\Enums\BrandColor;
 use App\Enums\ConfirmationPolicy;
 use App\Enums\ServiceMode;
 use App\Models\Segment;
+use App\Models\TenantSetting;
 use App\Services\BusinessHoursRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -40,6 +41,8 @@ class UpdateTenantSettingsRequest extends FormRequest
             'settings' => ['sometimes', 'array'],
             'settings.currency' => ['sometimes', 'string', 'in:BRL'],
             'settings.date_format' => ['sometimes', 'string', 'in:d/m/Y,Y-m-d'],
+            // Free time kept between two appointments of the same professional (travel between customers).
+            'travel_buffer_minutes' => ['sometimes', 'integer', 'min:0', 'max:'.TenantSetting::MAX_TRAVEL_BUFFER_MINUTES, 'multiple_of:5'],
             // Shown on the public site: only an https address of Google itself, so the button never leads elsewhere.
             'google_review_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https', function (string $attribute, mixed $value, \Closure $fail): void {
                 $host = strtolower((string) parse_url((string) $value, PHP_URL_HOST));
@@ -59,6 +62,8 @@ class UpdateTenantSettingsRequest extends FormRequest
         return [
             'google_review_url.url' => 'Informe o link completo, começando com https://.',
             'google_review_url.max' => 'O link pode ter até 500 caracteres.',
+            'travel_buffer_minutes.max' => 'Use até 120 minutos de intervalo.',
+            'travel_buffer_minutes.multiple_of' => 'Use intervalos de 5 em 5 minutos.',
         ];
     }
 

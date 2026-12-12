@@ -2,14 +2,18 @@
 
 namespace App\Services;
 
+use App\Enums\AppointmentKind;
 use App\Enums\AppointmentStatus;
+use App\Enums\QuoteStatus;
 use App\Enums\RequestStatus;
 use App\Models\Appointment;
 use App\Models\Professional;
 use App\Models\ProfessionalBlock;
+use App\Models\Quote;
 use App\Models\Service;
 use App\Models\ServiceRequest;
 use App\Models\Tenant;
+use App\Models\TenantSetting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -33,13 +37,15 @@ class AppointmentScheduler
     ) {}
 
     /**
-     * Book a triaged request with a professional at a given start time.
+     * Book a triaged request with a professional at a given start time. Without a kind, a service that requires
+     * evaluation gets its technical visit until the request has an approved quote, and the service itself after that;
+     * the service of such a request is never booked before an approved quote.
      *
      * @throws ValidationException
      */
-    public function schedule(ServiceRequest $request, Professional $professional, CarbonImmutable $startsAt, ?User $actor): Appointment
+    public function schedule(ServiceRequest $request, Professional $professional, CarbonImmutable $startsAt, ?User $actor, ?AppointmentKind $kind = null): Appointment
     {
-        return DB::transaction(function () use ($request, $professional, $startsAt, $actor): Appointment {
+        return DB::transaction(function () use ($request, $professional, $startsAt, $actor, $kind): Appointment {
             $request = ServiceRequest::query()->whereKey($request->getKey())->lockForUpdate()->firstOrFail();
 
             if ($request->status !== RequestStatus::Triaged || $request->service_id === null) {
@@ -56,10 +62,18 @@ class AppointmentScheduler
                 ]);
             }
 
+            $kind ??= $this->suggestedKind($request, $service);
+
+            if ($kind === AppointmentKind::Service && $service->requires_evaluation && ! $this->hasApprovedQuote($request)) {
+                throw ValidationException::withMessages([
+                    'kind' => ['Este serviço exige visita técnica antes. Agende a visita ou aguarde a aprovação da proposta.'],
+                ]);
+            }
+
             $professional = Professional::query()->forTenant($request->tenant_id)->whereKey($professional->getKey())->lockForUpdate()->firstOrFail();
             $tenant = Tenant::query()->whereKey($request->tenant_id)->firstOrFail();
 
-            $endsAt = $this->endFor($service, $startsAt);
+            $endsAt = $this->endFor($service, $startsAt, $kind);
             $this->ensureBookable($tenant, $professional, $service, $startsAt, $endsAt, null);
 
             $appointment = Appointment::create([
@@ -69,23 +83,66 @@ class AppointmentScheduler
                 'starts_at' => $startsAt,
                 'ends_at' => $endsAt,
                 'status' => AppointmentStatus::Scheduled,
+                'kind' => $kind,
                 'origin' => $request->origin->value,
                 'created_by_user_id' => $actor?->getKey(),
             ]);
 
             $request->professional_id = $professional->getKey();
             $request->save();
-            $request->transitionTo(RequestStatus::Scheduled, $actor, 'Agendado para '.$startsAt->setTimezone($tenant->timezone)->format('d/m/Y H:i').'.');
+            $request->transitionTo(RequestStatus::Scheduled, $actor, ($kind === AppointmentKind::Evaluation ? 'Visita técnica agendada para ' : 'Agendado para ').$startsAt->setTimezone($tenant->timezone)->format('d/m/Y H:i').'.');
 
             $this->auditLogger->record('appointment.created', $request->tenant, $appointment, [
                 'service_request_id' => $request->getKey(),
                 'professional_id' => $professional->getKey(),
+                'kind' => $kind->value,
             ], $actor);
 
             $this->notifier->appointmentConfirmed($appointment, $actor);
 
             return $appointment;
         });
+    }
+
+    /**
+     * The kind a new appointment of the request gets by default: the technical visit while a service that requires
+     * evaluation has no approved quote.
+     */
+    public function suggestedKind(ServiceRequest $request, ?Service $service): AppointmentKind
+    {
+        return $service !== null && $service->requires_evaluation && ! $this->hasApprovedQuote($request) ? AppointmentKind::Evaluation : AppointmentKind::Service;
+    }
+
+    /**
+     * Record what the technical visit found. The visit is done and the request goes back to triage, ready for the quote;
+     * the findings stay on the appointment and in the history.
+     *
+     * @throws ValidationException
+     */
+    public function completeVisit(Appointment $appointment, string $findings, User $actor): Appointment
+    {
+        return DB::transaction(function () use ($appointment, $findings, $actor): Appointment {
+            $request = ServiceRequest::query()->whereKey($appointment->service_request_id)->lockForUpdate()->firstOrFail();
+            $appointment = Appointment::query()->whereKey($appointment->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $appointment->isVisit() || ! $appointment->status->isActive() || $request->status !== RequestStatus::Scheduled) {
+                throw ValidationException::withMessages(['visit' => ['Esta visita técnica não está mais em aberto.']]);
+            }
+
+            $appointment->forceFill(['status' => AppointmentStatus::Completed, 'visit_findings' => $findings])->save();
+            $request->transitionTo(RequestStatus::Triaged, $actor, 'Visita técnica realizada: '.$findings);
+
+            $this->auditLogger->record('appointment.visit_completed', $appointment->tenant, $appointment, [
+                'service_request_id' => $request->getKey(),
+            ], $actor);
+
+            return $appointment;
+        });
+    }
+
+    private function hasApprovedQuote(ServiceRequest $request): bool
+    {
+        return Quote::query()->where('service_request_id', $request->getKey())->where('status', QuoteStatus::Approved->value)->exists();
     }
 
     /**
@@ -106,11 +163,12 @@ class AppointmentScheduler
             $service = Service::query()->forTenant($appointment->tenant_id)->whereKey($appointment->serviceRequest->service_id)->firstOrFail();
             $tenant = Tenant::query()->whereKey($appointment->tenant_id)->firstOrFail();
 
-            $endsAt = $this->endFor($service, $startsAt);
+            $endsAt = $this->endFor($service, $startsAt, $appointment->kind);
             $this->ensureBookable($tenant, $professional, $service, $startsAt, $endsAt, $appointment->getKey());
 
             $previousStart = $appointment->starts_at;
-            $appointment->forceFill(['starts_at' => $startsAt, 'ends_at' => $endsAt])->save();
+            // A new time needs a new answer from the customer and a new reminder: the earlier ones were about another time.
+            $appointment->forceFill(['starts_at' => $startsAt, 'ends_at' => $endsAt, 'customer_confirmed_at' => null, 'reminder_sent_at' => null])->save();
 
             $this->auditLogger->record('appointment.rescheduled', $appointment->tenant, $appointment, [
                 'from' => $previousStart->toIso8601String(),
@@ -124,9 +182,10 @@ class AppointmentScheduler
     }
 
     /**
-     * Cancel an active appointment. The request returns to triage so it can be booked again.
+     * Cancel an active appointment. The request returns to triage so it can be booked again. Without an actor, the
+     * customer cancelled it through the signed link (see AppointmentConfirmation).
      */
-    public function cancel(Appointment $appointment, string $reason, User $actor): Appointment
+    public function cancel(Appointment $appointment, string $reason, ?User $actor): Appointment
     {
         return DB::transaction(function () use ($appointment, $reason, $actor): Appointment {
             $appointment = Appointment::query()->whereKey($appointment->getKey())->lockForUpdate()->firstOrFail();
@@ -139,14 +198,15 @@ class AppointmentScheduler
                 'status' => AppointmentStatus::Cancelled,
                 'cancelling_reason' => $reason,
                 'cancelled_at' => now(),
-                'cancelled_by_user_id' => $actor->getKey(),
+                'cancelled_by_user_id' => $actor?->getKey(),
             ])->save();
 
             $request = ServiceRequest::query()->whereKey($appointment->service_request_id)->lockForUpdate()->firstOrFail();
-            $request->transitionTo(RequestStatus::Triaged, $actor, 'Agendamento cancelado por '.$actor->name.' em '.$appointment->tenant->toLocal(now())->format('d/m/Y H:i').': '.$reason);
+            $request->transitionTo(RequestStatus::Triaged, $actor, 'Agendamento cancelado '.($actor === null ? 'pelo cliente' : 'por '.$actor->name).' em '.$appointment->tenant->toLocal(now())->format('d/m/Y H:i').': '.$reason);
 
             $this->auditLogger->record('appointment.cancelled', $appointment->tenant, $appointment, [
                 'service_request_id' => $request->getKey(),
+                'by' => $actor === null ? 'customer' : 'team',
             ], $actor);
 
             $this->notifier->appointmentCancelled($appointment, $actor);
@@ -199,6 +259,7 @@ class AppointmentScheduler
 
         $slots = [];
         $now = CarbonImmutable::now();
+        $buffer = $this->travelBuffer($professional->tenant_id);
 
         $windows = $professional->availabilities()
             ->where('weekday', $day->dayOfWeek)
@@ -212,7 +273,7 @@ class AppointmentScheduler
             while ($cursor->addMinutes($service->duration_minutes)->lessThanOrEqualTo($limit)) {
                 $end = $cursor->addMinutes($service->duration_minutes);
 
-                if ($cursor->greaterThan($now) && ! $this->hasConflict($professional, $cursor->utc(), $end->utc(), null)) {
+                if ($cursor->greaterThan($now) && ! $this->hasConflict($professional, $cursor->utc(), $end->utc(), null, buffer: $buffer)) {
                     $slots[] = $cursor->format('H:i');
                 }
 
@@ -253,10 +314,20 @@ class AppointmentScheduler
         if ($this->hasConflict($professional, $startsAt, $endsAt, $ignoreAppointmentId, current: true)) {
             throw ValidationException::withMessages(['starts_at' => ['Este horário já está ocupado para o profissional.']]);
         }
+
+        $buffer = $this->travelBuffer($tenant->getKey());
+
+        if ($buffer > 0 && $this->appointmentOverlaps($professional, $startsAt->subMinutes($buffer), $endsAt->addMinutes($buffer), $ignoreAppointmentId)) {
+            throw ValidationException::withMessages(['starts_at' => ["O profissional precisa de {$buffer} minutos de deslocamento entre um agendamento e outro."]]);
+        }
     }
 
-    private function endFor(Service $service, CarbonImmutable $startsAt): CarbonImmutable
+    private function endFor(Service $service, CarbonImmutable $startsAt, AppointmentKind $kind): CarbonImmutable
     {
+        if ($kind === AppointmentKind::Evaluation) {
+            return $startsAt->addMinutes(max(15, (int) config('platform.evaluation_visit_minutes', 60)));
+        }
+
         if ($service->duration_minutes === null) {
             throw ValidationException::withMessages(['service_id' => ['Defina a duração do serviço antes de agendar.']]);
         }
@@ -284,15 +355,23 @@ class AppointmentScheduler
      * SELECT reads the snapshot taken when the transaction first read, which can predate a booking committed by
      * another session while this one was waiting for the lock. A locking read sees the latest committed rows.
      */
-    private function hasConflict(Professional $professional, CarbonImmutable $startsAt, CarbonImmutable $endsAt, ?int $ignoreAppointmentId, bool $current = false): bool
+    /**
+     * Blocks are compared with the exact times; other appointments also with the travel buffer around them.
+     */
+    private function hasConflict(Professional $professional, CarbonImmutable $startsAt, CarbonImmutable $endsAt, ?int $ignoreAppointmentId, bool $current = false, int $buffer = 0): bool
     {
-        return $this->appointmentOverlaps($professional, $startsAt, $endsAt, $ignoreAppointmentId, $current)
+        return $this->appointmentOverlaps($professional, $startsAt->subMinutes($buffer), $endsAt->addMinutes($buffer), $ignoreAppointmentId, $current)
             || ProfessionalBlock::query()
                 ->where('professional_id', $professional->getKey())
                 ->where('starts_at', '<', $endsAt)
                 ->where('ends_at', '>', $startsAt)
                 ->when($current, fn ($query) => $query->lockForUpdate())
                 ->exists();
+    }
+
+    private function travelBuffer(int $tenantId): int
+    {
+        return TenantSetting::query()->where('tenant_id', $tenantId)->first()?->travelBufferMinutes() ?? 0;
     }
 
     private function appointmentOverlaps(Professional $professional, CarbonImmutable $startsAt, CarbonImmutable $endsAt, ?int $ignoreAppointmentId, bool $current = false): bool

@@ -20,6 +20,15 @@ Schedule::command('assistant:purge')
     ->appendOutputTo(storage_path('logs/assistant-retention.log'));
 
 /*
+| Reminders of upcoming appointments to their customers, with the link to confirm or cancel. Each appointment is
+| reminded once per start, so overlapping or repeated runs never send twice.
+*/
+Schedule::command('appointments:remind')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/appointment-reminders.log'));
+
+/*
 | Billing: trial end, renewal charges, grace period, financial suspension and reconciliation with Efí. Every step is
 | idempotent, so a missed day is caught up on the next run.
 */

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Enums\CustomerStatus;
 use App\Enums\MembershipStatus;
+use App\Enums\QuoteStatus;
 use App\Enums\RequestOrigin;
 use App\Enums\RequestStatus;
 use App\Enums\UserStatus;
@@ -14,16 +15,22 @@ use App\Http\Requests\Tenant\Operations\ReasonRequest;
 use App\Http\Requests\Tenant\Operations\ScheduleAppointmentRequest;
 use App\Http\Requests\Tenant\Operations\StoreServiceRequestRequest;
 use App\Http\Requests\Tenant\Operations\TriageServiceRequestRequest;
+use App\Models\Appointment;
 use App\Models\Customer;
 use App\Models\Professional;
+use App\Models\Quote;
 use App\Models\Service;
 use App\Models\ServiceRequest;
+use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
 use App\Services\AppointmentScheduler;
+use App\Services\Operations\AppointmentLink;
+use App\Services\Operations\QuoteLink;
 use App\Services\ServiceRequestService;
 use App\Services\Tenancy\TenantContext;
 use App\Support\Money;
+use App\Support\WhatsApp;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -161,13 +168,13 @@ class ServiceRequestController extends Controller
         return to_route('tenant.requests.show', ['serviceRequest' => $serviceRequest->getKey()]);
     }
 
-    public function show(TenantContext $context, int $serviceRequest): Response
+    public function show(TenantContext $context, int $serviceRequest, AppointmentLink $links, QuoteLink $quoteLinks, AppointmentScheduler $scheduler): Response
     {
         $record = $this->findRequest($context, $serviceRequest);
 
         $this->authorize('view', $record);
 
-        $record->load(['assignee:id,name', 'customer:id,name,phone,whatsapp', 'service:id,name,duration_minutes', 'professional:id,name', 'events.user:id,name', 'appointments.professional:id,name', 'municipality', ...ServiceRequest::attendanceRelations($record->tenant_id)]);
+        $record->load(['assignee:id,name', 'customer:id,name,phone,whatsapp', 'service:id,name,duration_minutes,requires_evaluation', 'professional:id,name', 'events.user:id,name', 'appointments.professional:id,name', 'quotes', 'municipality', ...ServiceRequest::attendanceRelations($record->tenant_id)]);
 
         $tenant = $context->requireTenant();
 
@@ -189,7 +196,7 @@ class ServiceRequestController extends Controller
                 'open' => $record->status->isOpen(),
                 'can_triage' => in_array($record->status, [RequestStatus::Requested, RequestStatus::Triaged], true),
                 'can_schedule' => $record->status === RequestStatus::Triaged && $record->service_id !== null,
-                'can_start' => $record->status === RequestStatus::Scheduled,
+                'can_start' => $record->status === RequestStatus::Scheduled && ! $record->appointments->contains(fn (Appointment $appointment): bool => $appointment->isVisit() && $appointment->status->isActive()),
                 'can_complete' => $record->status === RequestStatus::InProgress,
                 'can_close_unperformed' => in_array($record->status, [RequestStatus::Scheduled, RequestStatus::InProgress], true),
                 'can_cancel' => $record->status->isOpen(),
@@ -208,13 +215,53 @@ class ServiceRequestController extends Controller
                 'user' => $event->user?->name,
                 'at' => $tenant->toLocal($event->created_at)->format('d/m/Y H:i'),
             ])->values()->all(),
-            'appointments' => $record->appointments->map(fn ($appointment): array => [
-                'id' => $appointment->id,
-                'starts_at' => $tenant->toLocal($appointment->starts_at)->format('d/m/Y H:i'),
-                'date' => $tenant->toLocal($appointment->starts_at)->format('Y-m-d'),
-                'professional' => $appointment->professional?->name,
-                'status' => $appointment->status->label(),
-            ])->values()->all(),
+            'appointments' => $record->appointments->map(function (Appointment $appointment) use ($tenant, $record, $links): array {
+                $when = $tenant->toLocal($appointment->starts_at)->format('d/m/Y H:i');
+                // The customer's link exists only while the customer can still answer: active and not started.
+                $open = $appointment->status->isActive() && $appointment->starts_at->isFuture();
+
+                return [
+                    'id' => $appointment->id,
+                    'starts_at' => $when,
+                    'date' => $tenant->toLocal($appointment->starts_at)->format('Y-m-d'),
+                    'professional' => $appointment->professional?->name,
+                    'status' => $appointment->status->label(),
+                    'kind' => $appointment->kind->value,
+                    'kind_label' => $appointment->kind->label(),
+                    'visit_findings' => $appointment->visit_findings,
+                    'can_complete_visit' => $appointment->isVisit() && $appointment->status->isActive() && $record->status === RequestStatus::Scheduled,
+                    'confirmation' => $appointment->customerConfirmation(),
+                    'customer_link' => $open ? $links->show($appointment) : null,
+                    'whatsapp_url' => $open ? $links->whatsapp($appointment, $record->customer->whatsapp ?? $record->customer->phone, $tenant->settings?->business_name ?: $tenant->name, $record->service->name ?? 'atendimento', $when) : null,
+                ];
+            })->values()->all(),
+            'quotes' => $record->quotes->map(function (Quote $quote) use ($tenant, $record, $quoteLinks): array {
+                $quote->setRelation('tenant', $tenant);
+                $awaits = $quote->awaitsCustomer();
+                $total = Money::format($quote->total_cents);
+
+                return [
+                    'id' => $quote->id,
+                    'number' => $quote->number,
+                    'status' => $quote->presentedStatus(),
+                    'total' => $total,
+                    'valid_until' => $quote->valid_until->format('d/m/Y'),
+                    'sent_at' => $quote->sent_at === null ? null : $tenant->toLocal($quote->sent_at)->format('d/m/Y H:i'),
+                    'decided_at' => $quote->decided_at === null ? null : $tenant->toLocal($quote->decided_at)->format('d/m/Y H:i'),
+                    'decision_reason' => $quote->decision_reason,
+                    'customer_link' => $quote->sent_at !== null && $quote->status !== QuoteStatus::Draft ? $quoteLinks->show($quote) : null,
+                    'whatsapp_url' => $awaits ? $quoteLinks->whatsapp($quote, $record->customer->whatsapp ?? $record->customer->phone, $tenant->settings?->business_name ?: $tenant->name, $total) : null,
+                    'can_edit' => $quote->status === QuoteStatus::Draft,
+                    'can_send' => $quote->status === QuoteStatus::Draft && $record->status->isOpen(),
+                    'can_record_answer' => $awaits,
+                    'can_cancel' => in_array($quote->status, [QuoteStatus::Draft, QuoteStatus::Sent], true),
+                    'can_revise' => $quote->status !== QuoteStatus::Draft && $record->status->isOpen(),
+                ];
+            })->values()->all(),
+            'can_create_quote' => $record->status->isOpen(),
+            'review_whatsapp_url' => $this->reviewWhatsApp($record, $tenant),
+            'suggested_kind' => $scheduler->suggestedKind($record, $record->service)->value,
+            'requires_evaluation' => (bool) $record->service?->requires_evaluation,
             'assignees' => $this->assignees($record->tenant_id),
             'services' => Service::query()->forTenant($record->tenant_id)->where('active', true)->orderBy('name')->get(['id', 'name', 'duration_minutes'])->all(),
             'professionals' => Professional::query()->forTenant($record->tenant_id)->where('active', true)->orderBy('name')
@@ -248,9 +295,30 @@ class ServiceRequestController extends Controller
 
         $professional = Professional::query()->forTenant($record->tenant_id)->whereKey($request->integer('professional_id'))->firstOrFail();
 
-        $scheduler->schedule($record, $professional, $request->startsAt($context->requireTenant()), $this->actor($request));
+        $appointment = $scheduler->schedule($record, $professional, $request->startsAt($context->requireTenant()), $this->actor($request), $request->kind());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Atendimento agendado.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $appointment->isVisit() ? 'Visita técnica agendada.' : 'Atendimento agendado.']);
+
+        return back();
+    }
+
+    /**
+     * Record what the technical visit found; the request goes back to triage, ready for the quote.
+     */
+    public function completeVisit(Request $request, TenantContext $context, AppointmentScheduler $scheduler, int $serviceRequest, int $appointment): RedirectResponse
+    {
+        $record = $this->findRequest($context, $serviceRequest);
+        $this->authorize('manage', $record);
+
+        $findings = $request->validate(
+            ['findings' => ['required', 'string', 'min:5', 'max:2000']],
+            ['findings.required' => 'Descreva o que foi visto na visita.', 'findings.min' => 'Descreva o que foi visto na visita.'],
+        )['findings'];
+
+        $visit = Appointment::query()->forTenant($record->tenant_id)->where('service_request_id', $record->getKey())->whereKey($appointment)->firstOrFail();
+        $scheduler->completeVisit($visit, trim($findings), $this->actor($request));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Visita registrada. Monte a proposta com base no que foi visto.']);
 
         return back();
     }
@@ -391,5 +459,22 @@ class ServiceRequestController extends Controller
     private function findRequest(TenantContext $context, int $serviceRequestId): ServiceRequest
     {
         return ServiceRequest::query()->forTenant($context->requireTenant())->whereKey($serviceRequestId)->firstOrFail();
+    }
+
+    /**
+     * The WhatsApp message asking a customer of a completed service for a Google review, when the company set its link.
+     */
+    private function reviewWhatsApp(ServiceRequest $record, Tenant $tenant): ?string
+    {
+        $reviewUrl = $tenant->settings?->googleReviewUrl();
+
+        if ($record->status !== RequestStatus::Completed || $reviewUrl === null || $record->customer === null) {
+            return null;
+        }
+
+        $business = $tenant->settings->business_name ?: $tenant->name;
+        $first = str($record->customer->name)->before(' ')->value();
+
+        return WhatsApp::url($record->customer->whatsapp ?? $record->customer->phone, "Olá, {$first}! Aqui é da {$business}. Obrigado por confiar no nosso trabalho. Se puder, deixe sua avaliação no Google, leva um minuto e nos ajuda muito: {$reviewUrl}");
     }
 }

@@ -28,6 +28,10 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['tenant_id', 'business_name', 'description', 'whatsapp', 'address', 'city', 'state', 'locale', 'service_modes', 'welcome_message', 'confirmation_policy', 'business_hours', 'brand_color', 'settings'])]
 class TenantSetting extends Model
 {
+    public const string TRAVEL_BUFFER_SETTING = 'travel_buffer_minutes';
+
+    public const int MAX_TRAVEL_BUFFER_MINUTES = 120;
+
     /** @use HasFactory<TenantSettingFactory> */
     use BelongsToTenant, HasFactory;
 
@@ -44,5 +48,24 @@ class TenantSetting extends Model
             'confirmation_policy' => ConfirmationPolicy::class,
             'settings' => 'array',
         ];
+    }
+
+    /**
+     * The company's "write a review" link on Google, when set (validated as a Google address when saved).
+     */
+    public function googleReviewUrl(): ?string
+    {
+        $url = ($this->settings ?? [])['google_review_url'] ?? null;
+
+        return is_string($url) && str_starts_with($url, 'https://') ? $url : null;
+    }
+
+    /**
+     * Minutes kept free between two appointments of the same professional, for the travel between customers. Zero
+     * means appointments may follow each other directly.
+     */
+    public function travelBufferMinutes(): int
+    {
+        return max(0, min(self::MAX_TRAVEL_BUFFER_MINUTES, (int) (($this->settings ?? [])[self::TRAVEL_BUFFER_SETTING] ?? 0)));
     }
 }

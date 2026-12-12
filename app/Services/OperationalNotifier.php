@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Enums\MembershipStatus;
 use App\Enums\NotificationCategory;
+use App\Enums\QuoteStatus;
 use App\Enums\TenantRole;
 use App\Enums\UserStatus;
 use App\Models\Appointment;
 use App\Models\AssistantConversation;
 use App\Models\Customer;
+use App\Models\Quote;
 use App\Models\ServiceRequest;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
@@ -17,6 +19,9 @@ use App\Models\TenantSetting;
 use App\Models\TenantUser;
 use App\Models\User;
 use App\Notifications\OperationalMail;
+use App\Services\Operations\AppointmentLink;
+use App\Services\Operations\QuoteLink;
+use App\Support\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -37,6 +42,8 @@ class OperationalNotifier
      * Setting key (tenant_settings.settings) that turns the e-mails to customers off. Absent means on.
      */
     public const string CUSTOMER_EMAILS_SETTING = 'customer_emails';
+
+    public function __construct(private AppointmentLink $links, private QuoteLink $quoteLinks) {}
 
     /**
      * A new service request, from the panel, the public site or the assistant.
@@ -76,7 +83,7 @@ class OperationalNotifier
             $appointment->loadMissing(['tenant.settings', 'serviceRequest.customer', 'serviceRequest.service', 'professional']);
             $tenant = $appointment->tenant;
             $when = $tenant->toLocal($appointment->starts_at);
-            $service = $appointment->serviceRequest->service->name ?? 'Atendimento';
+            $service = $appointment->title($appointment->serviceRequest->service->name ?? null);
             $customer = $appointment->serviceRequest?->customer;
 
             $this->notifyTeam($tenant, NotificationCategory::AppointmentConfirmed, $actor,
@@ -88,10 +95,103 @@ class OperationalNotifier
             $this->notifyCustomer($tenant, $customer,
                 subject: 'Agendamento confirmado: '.$when->format('d/m/Y \à\s H:i'),
                 lines: [
-                    'Seu atendimento com '.$this->businessName($tenant).' está confirmado.',
+                    ($appointment->isVisit() ? 'Sua visita técnica com ' : 'Seu atendimento com ').$this->businessName($tenant).' está confirmad'.($appointment->isVisit() ? 'a.' : 'o.'),
                     'Serviço: '.$service.'.',
                     'Data e horário: '.$when->format('d/m/Y \à\s H:i').' (horário local da empresa).',
+                    'Use o botão abaixo para confirmar sua presença ou, se não puder comparecer, cancelar.',
                 ],
+                actionText: 'Confirmar presença ou cancelar',
+                actionUrl: $this->links->show($appointment),
+            );
+        });
+    }
+
+    /**
+     * The reminder of an upcoming appointment, to the customer only, with the link to confirm or cancel it. Once per
+     * appointment and start: a rescheduled appointment gets a reminder of its own.
+     */
+    public function appointmentReminder(Appointment $appointment): void
+    {
+        $this->afterCommit("appointment.reminder:{$appointment->getKey()}:{$appointment->starts_at->getTimestamp()}", $appointment->tenant_id, function () use ($appointment): void {
+            $appointment->loadMissing(['tenant.settings', 'serviceRequest.customer', 'serviceRequest.service', 'professional']);
+            $tenant = $appointment->tenant;
+            $when = $tenant->toLocal($appointment->starts_at);
+            $service = $appointment->title($appointment->serviceRequest->service->name ?? null);
+
+            $this->notifyCustomer($tenant, $appointment->serviceRequest?->customer,
+                subject: 'Lembrete: atendimento em '.$when->format('d/m/Y \à\s H:i'),
+                lines: array_values(array_filter([
+                    'Lembrete do seu atendimento com '.$this->businessName($tenant).'.',
+                    'Serviço: '.$service.'.',
+                    'Data e horário: '.$when->format('d/m/Y \à\s H:i').' (horário local da empresa).',
+                    $appointment->professional ? 'Profissional: '.$appointment->professional->name.'.' : null,
+                    $appointment->customer_confirmed_at === null
+                        ? 'Confirme sua presença pelo botão abaixo. Se não puder comparecer, cancele pelo mesmo link para liberar o horário.'
+                        : 'Sua presença já está confirmada. Se precisar cancelar, use o botão abaixo.',
+                ])),
+                actionText: $appointment->customer_confirmed_at === null ? 'Confirmar presença' : 'Ver agendamento',
+                actionUrl: $this->links->show($appointment),
+            );
+        });
+    }
+
+    /**
+     * The customer confirmed an appointment through the link: the team is told, the customer is not (the page already
+     * showed the confirmation).
+     */
+    public function appointmentCustomerConfirmed(Appointment $appointment): void
+    {
+        $this->afterCommit("appointment.customer_confirmed:{$appointment->getKey()}:{$appointment->starts_at->getTimestamp()}", $appointment->tenant_id, function () use ($appointment): void {
+            $appointment->loadMissing(['tenant.settings', 'serviceRequest.customer', 'serviceRequest.service', 'professional']);
+            $tenant = $appointment->tenant;
+            $when = $tenant->toLocal($appointment->starts_at);
+
+            $this->notifyTeam($tenant, NotificationCategory::AppointmentConfirmed, null,
+                title: $this->name($appointment->serviceRequest?->customer).' confirmou o atendimento de '.$when->format('d/m/Y \à\s H:i'),
+                body: $appointment->title($appointment->serviceRequest->service->name ?? null).($appointment->professional ? ' · '.$appointment->professional->name : ''),
+                path: route('tenant.agenda.index', ['view' => 'day', 'date' => $when->format('Y-m-d')], false),
+            );
+        });
+    }
+
+    /**
+     * A quote sent: the customer gets it by e-mail with the link to read and approve it. The team member who sent it
+     * already knows, so the team is not notified.
+     */
+    public function quoteSent(Quote $quote, ?User $actor): void
+    {
+        $this->withActor($actor)->afterCommit("quote.sent:{$quote->getKey()}:{$quote->sent_at?->getTimestamp()}", $quote->tenant_id, function () use ($quote): void {
+            $quote->loadMissing(['tenant.settings', 'serviceRequest.customer']);
+            $tenant = $quote->tenant;
+
+            $this->notifyCustomer($tenant, $quote->serviceRequest?->customer,
+                subject: 'Proposta nº '.$quote->number,
+                lines: [
+                    $this->businessName($tenant).' enviou a proposta nº '.$quote->number.' para o seu pedido.',
+                    'Valor total: '.Money::format($quote->total_cents).'.',
+                    'Válida até '.$quote->valid_until->format('d/m/Y').'.',
+                    'Abra a proposta para ver os itens e as condições, e aprovar ou recusar.',
+                ],
+                actionText: 'Ver proposta',
+                actionUrl: $this->quoteLinks->show($quote),
+            );
+        });
+    }
+
+    /**
+     * The customer approved or rejected a quote (through the link, or the team recorded the answer): the team is told,
+     * except the member who recorded it.
+     */
+    public function quoteDecided(Quote $quote, ?User $actor): void
+    {
+        $this->withActor($actor)->afterCommit("quote.decided:{$quote->getKey()}", $quote->tenant_id, function () use ($quote, $actor): void {
+            $quote->loadMissing(['tenant.settings', 'serviceRequest.customer']);
+            $approved = $quote->status === QuoteStatus::Approved;
+
+            $this->notifyTeam($quote->tenant, NotificationCategory::QuoteDecided, $actor,
+                title: 'Proposta nº '.$quote->number.' '.($approved ? 'aprovada' : 'recusada').' por '.$this->name($quote->serviceRequest?->customer),
+                body: Money::format($quote->total_cents).($quote->decision_reason ? ' · Motivo: '.$quote->decision_reason : ''),
+                path: route('tenant.requests.show', ['serviceRequest' => $quote->service_request_id], false),
             );
         });
     }
@@ -105,7 +205,7 @@ class OperationalNotifier
             $appointment->loadMissing(['tenant.settings', 'serviceRequest.customer', 'serviceRequest.service']);
             $tenant = $appointment->tenant;
             $when = $tenant->toLocal($appointment->starts_at);
-            $service = $appointment->serviceRequest->service->name ?? 'Atendimento';
+            $service = $appointment->title($appointment->serviceRequest->service->name ?? null);
             $customer = $appointment->serviceRequest?->customer;
 
             $this->notifyTeam($tenant, NotificationCategory::AppointmentCancelled, $actor,
@@ -132,13 +232,17 @@ class OperationalNotifier
     {
         $this->afterCommit("request.completed:{$request->getKey()}", $request->tenant_id, function () use ($request): void {
             $request->loadMissing(['tenant.settings', 'customer', 'service']);
+            $reviewUrl = $request->tenant->settings?->googleReviewUrl();
 
             $this->notifyCustomer($request->tenant, $request->customer,
                 subject: 'Atendimento concluído',
-                lines: [
+                lines: array_values(array_filter([
                     $this->businessName($request->tenant).' registrou a conclusão do seu atendimento'.($request->service ? ' ('.$request->service->name.')' : '').'.',
                     'Obrigado pela confiança.',
-                ],
+                    $reviewUrl === null ? null : 'Se puder, conte como foi: sua avaliação no Google leva um minuto e ajuda outros clientes a nos conhecer.',
+                ])),
+                actionText: $reviewUrl === null ? null : 'Avaliar no Google',
+                actionUrl: $reviewUrl,
             );
         });
     }
@@ -266,7 +370,7 @@ class OperationalNotifier
      *
      * @var list<string>
      */
-    public const array REPROCESSABLE = ['request.received', 'request.assigned', 'request.completed', 'appointment.confirmed', 'appointment.cancelled'];
+    public const array REPROCESSABLE = ['request.received', 'request.assigned', 'request.completed', 'appointment.confirmed', 'appointment.cancelled', 'appointment.reminder', 'appointment.customer_confirmed'];
 
     /**
      * Author of the next event, kept with its delivery so a reprocessed notice still skips that person.
@@ -380,6 +484,11 @@ class OperationalNotifier
                 ? null
                 : fn () => $this->appointmentConfirmed($appointment, $actor),
             'appointment.cancelled' => ($appointment = Appointment::query()->find($id)) === null ? null : fn () => $this->appointmentCancelled($appointment, $actor),
+            // Only while the appointment is still active at the same start: a moved or cancelled one has notices of its own.
+            'appointment.reminder', 'appointment.customer_confirmed' => ($appointment = Appointment::query()->find($id)) === null || ! $appointment->status->isActive()
+                || "{$event}:{$appointment->getKey()}:{$appointment->starts_at->getTimestamp()}" !== $key
+                ? null
+                : ($event === 'appointment.reminder' ? fn () => $this->appointmentReminder($appointment) : fn () => $this->appointmentCustomerConfirmed($appointment)),
             default => null,
         };
 
@@ -470,7 +579,7 @@ class OperationalNotifier
      *
      * @param  list<string>  $lines
      */
-    private function notifyCustomer(Tenant $tenant, ?Customer $customer, string $subject, array $lines): void
+    private function notifyCustomer(Tenant $tenant, ?Customer $customer, string $subject, array $lines, ?string $actionText = null, ?string $actionUrl = null): void
     {
         if ($customer === null || blank($customer->email) || ! $this->customerEmailsEnabled($tenant)) {
             return;
@@ -483,6 +592,8 @@ class OperationalNotifier
             subjectLine: $subject.' · '.$business,
             heading: 'Olá, '.str($customer->name)->before(' ')->value().'!',
             lines: $contact === '' ? $lines : [...$lines, 'Contato da empresa: '.$contact.'.'],
+            actionText: $actionText,
+            actionUrl: $actionUrl,
             senderName: $business,
             replyTo: filled($tenant->email) ? $tenant->email : null,
             closing: $business.' · Mensagem enviada pela VetorSmart em nome da empresa.',
@@ -522,6 +633,14 @@ class OperationalNotifier
     private function wantsEmail(TenantUser $membership, NotificationCategory $category): bool
     {
         return $category->isMandatory() || ($membership->notification_preferences[$category->value] ?? true) !== false;
+    }
+
+    /**
+     * Whether this customer would receive the e-mails of the company: an address, and customer e-mails kept on.
+     */
+    public function reachesCustomer(Tenant $tenant, ?Customer $customer): bool
+    {
+        return $customer !== null && filled($customer->email) && $this->customerEmailsEnabled($tenant);
     }
 
     private function customerEmailsEnabled(Tenant $tenant): bool
