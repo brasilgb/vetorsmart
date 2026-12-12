@@ -42,6 +42,11 @@ return [
     'evaluation_visit_minutes' => (int) env('PLATFORM_EVALUATION_VISIT_MINUTES', 60),
 
     /*
+    | Requests a company site accepts per hour from all visitors together (each visitor also has a limit of its own).
+    */
+    'site_requests_per_hour' => (int) env('PLATFORM_SITE_REQUESTS_PER_HOUR', 60),
+
+    /*
     | Time zone used to present platform-level records (RootAdmin console, audit trail). Instants stay in UTC
     | in the database; companies keep their own time zone for their own screens.
     */

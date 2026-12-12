@@ -666,10 +666,12 @@ test('a resent visitor message with the same client id is processed only once', 
 test('every public assistant route is behind the per-minute limit of 30 requests per company site and IP', function () {
     $request = Request::create('http://localhost/'.ASSISTANT_SITE.'/atendimento/mensagens', 'GET');
     $request->setRouteResolver(fn () => app('router')->getRoutes()->match($request)->bind($request));
-    $limit = RateLimiter::limiter('assistant-public')($request);
+    [$limit, $siteLimit] = RateLimiter::limiter('assistant-public')($request);
 
     expect($limit->maxAttempts)->toBe(30)
-        ->and($limit->key)->toBe('127.0.0.1|'.ASSISTANT_SITE);
+        ->and($limit->key)->toBe('127.0.0.1|'.ASSISTANT_SITE)
+        ->and($siteLimit->maxAttempts)->toBe(600)
+        ->and($siteLimit->key)->toBe('assistant-site:'.ASSISTANT_SITE);
 
     foreach (['site.assistant.start', 'site.assistant.messages', 'site.assistant.send'] as $name) {
         expect(app('router')->getRoutes()->getByName($name)->gatherMiddleware())->toContain('throttle:assistant-public');

@@ -93,6 +93,7 @@
     <form method="post" action="{{ $action }}" novalidate>
         @csrf
         <input type="hidden" name="envio" value="{{ $sendToken }}">
+        <input type="hidden" name="inicio" value="{{ $startedAt }}">
         @error('envio')<p class="error" role="alert">{{ $message }}</p>@enderror
         @if (! empty($services))
             <div>

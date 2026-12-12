@@ -28,6 +28,7 @@ class StoreSiteServiceRequest extends FormRequest
             'description' => ['required', 'string', 'min:5', 'max:1000'],
             'consent' => ['accepted'],
             'website' => ['nullable', 'string', 'max:200'],
+            'inicio' => ['nullable', 'string', 'max:500'],
             'origem' => ['nullable', 'string', 'in:portal'],
             'envio' => ['nullable', 'string', 'size:40', 'alpha_num:ascii'],
             'municipality' => ['required', 'string', 'max:80'],
