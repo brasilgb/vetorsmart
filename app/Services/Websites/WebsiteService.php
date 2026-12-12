@@ -41,7 +41,8 @@ class WebsiteService
                 'name' => $tenant->name,
                 'template' => 'base',
                 'status' => WebsiteStatus::Draft,
-                'draft_content' => WebsiteDraft::defaults(),
+                // A new site starts in the company's color, chosen in Configurações.
+                'draft_content' => [...WebsiteDraft::defaults(), 'accent_color' => SegmentTheme::hex($tenant->settings?->brand_color) ?? WebsiteDraft::defaults()['accent_color']],
             ],
         );
     }

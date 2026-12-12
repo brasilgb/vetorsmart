@@ -34,6 +34,7 @@ class AppointmentLinkController extends Controller
 
         return response()->view('appointment.customer', [
             'business' => $tenant->settings?->business_name ?: $tenant->name,
+            'accent' => $tenant->settings?->brandAccent() ?? '#2563EB',
             'contact' => array_values(array_filter([
                 filled($tenant->settings?->whatsapp) ? 'WhatsApp '.$tenant->settings->whatsapp : null,
                 $tenant->phone,

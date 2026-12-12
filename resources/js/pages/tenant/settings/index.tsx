@@ -1,10 +1,12 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { Field, selectClass } from '@/components/vetor-smart/field';
 import { PageHeader } from '@/components/vetor-smart/page-header';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { index as assistant } from '@/routes/tenant/assistant';
 import { update } from '@/routes/tenant/settings';
+import { index as website } from '@/routes/tenant/website';
 
 type DayHours = { open: string; close: string; breaks: { start: string; end: string }[] } | null;
 
@@ -23,8 +25,6 @@ type Settings = {
     locale: string;
     brand_color: string;
     business_hours: Hours;
-    service_modes: string[];
-    welcome_message: string | null;
     confirmation_policy: string;
     currency: string;
     date_format: string;
@@ -46,12 +46,6 @@ const brandColors = [
 ];
 
 const weekdays = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
-const modes = [
-    { value: 'in_person', label: 'Presencial' },
-    { value: 'remote', label: 'Remoto' },
-    { value: 'customer_location', label: 'No local do cliente' },
-];
-
 /**
  * Company settings in four sections. Each section saves only its own fields. The
  * server enforces permissions too; the read-only mode just reflects them.
@@ -87,15 +81,9 @@ export default function SettingsIndex({ settings, segments, canEdit }: Props) {
         locale: settings.locale,
         currency: settings.currency,
         date_format: settings.date_format,
-        service_modes: settings.service_modes,
         confirmation_policy: settings.confirmation_policy,
         travel_buffer_minutes: String(settings.travel_buffer_minutes),
-        welcome_message: settings.welcome_message ?? '',
     });
-
-    const toggleMode = (value: string) => {
-        preferences.setData('service_modes', preferences.data.service_modes.includes(value) ? preferences.data.service_modes.filter((m) => m !== value) : [...preferences.data.service_modes, value]);
-    };
 
     const setDay = (weekday: number, patch: { open?: boolean; from?: string; to?: string }) => {
         const current = days[weekday];
@@ -163,7 +151,7 @@ export default function SettingsIndex({ settings, segments, canEdit }: Props) {
 
                 <Card className="grid gap-5 border-vs-border/70 p-6 shadow-sm">
                     <h2 className="text-base font-semibold text-vs-text">Identidade visual</h2>
-                    <p className="text-sm text-vs-muted">Escolha uma cor da paleta VetorSmart. Logotipo próprio ainda não está disponível.</p>
+                    <p className="text-sm text-vs-muted">Usada nas páginas de proposta e de agendamento que o cliente abre, e como cor inicial do Meu Site.</p>
                     <form onSubmit={(e) => { e.preventDefault(); identity.patch(update.url()); }} className="grid gap-4">
                         <div className="flex flex-wrap gap-3" role="radiogroup" aria-label="Cor da marca">
                             {brandColors.map((color) => (
@@ -239,22 +227,11 @@ export default function SettingsIndex({ settings, segments, canEdit }: Props) {
                                 ))}
                             </select>
                         </Field>
-                        <div className="md:col-span-2">
-                            <p className="mb-2 text-sm font-medium text-vs-text">Modos de atendimento</p>
-                            <div className="flex flex-wrap gap-4">
-                                {modes.map((mode) => (
-                                    <label key={mode.value} className="flex items-center gap-2 text-sm text-vs-text">
-                                        <input type="checkbox" checked={preferences.data.service_modes.includes(mode.value)} disabled={disabled} onChange={() => toggleMode(mode.value)} className="size-4 accent-vs-blue" />
-                                        {mode.label}
-                                    </label>
-                                ))}
-                            </div>
-                        </div>
-                        <div className="md:col-span-2">
-                            <Field id="welcome_message" label="Mensagem de boas-vindas" error={preferences.errors.welcome_message}>
-                                <textarea id="welcome_message" rows={2} value={preferences.data.welcome_message} disabled={disabled} onChange={(e) => preferences.setData('welcome_message', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
-                            </Field>
-                        </div>
+                        <p className="text-sm text-vs-muted md:col-span-2">
+                            Onde você atende e a área coberta ficam em{' '}
+                            <Link href={website.url()} className="font-medium text-vs-blue underline-offset-4 hover:underline">Meu Site</Link>; a saudação do atendimento online fica em{' '}
+                            <Link href={assistant.url()} className="font-medium text-vs-blue underline-offset-4 hover:underline">Assistente</Link>.
+                        </p>
                         {canEdit && <div className="md:col-span-2"><Button type="submit" disabled={preferences.processing} className="h-10 bg-vs-blue text-white hover:bg-vs-blue-hover">Salvar preferências</Button></div>}
                     </form>
                 </Card>
