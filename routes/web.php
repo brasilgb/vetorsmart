@@ -54,6 +54,7 @@ Route::domain('{siteHost}')
         Route::get('/servicos', [SiteController::class, 'hostServices'])->name('site.host.services');
         Route::get('/solicitar', [SiteRequestController::class, 'show'])->name('site.host.request.show');
         Route::post('/solicitar', [SiteRequestController::class, 'store'])->middleware('throttle:site-request')->name('site.host.request.store');
+        Route::get('/solicitar/horarios', [SiteRequestController::class, 'slots'])->middleware('throttle:site-slots')->name('site.host.request.slots');
         Route::get('/midia/{file}', SiteMediaController::class)->where('file', WebsiteMedia::FILE_PATTERN)->name('site.host.media');
         Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('site.host.sitemap');
         Route::get('/robots.txt', [SiteController::class, 'robots'])->name('site.host.robots');
@@ -126,6 +127,7 @@ Route::prefix('{segment}/{company}')
         Route::get('servicos', [SiteController::class, 'services'])->name('site.services');
         Route::get('solicitar', [SiteRequestController::class, 'show'])->name('site.request.show');
         Route::post('solicitar', [SiteRequestController::class, 'store'])->middleware('throttle:site-request')->name('site.request.store');
+        Route::get('solicitar/horarios', [SiteRequestController::class, 'slots'])->middleware('throttle:site-slots')->name('site.request.slots');
         Route::get('midia/{file}', SiteMediaController::class)->where('file', WebsiteMedia::FILE_PATTERN)->name('site.media');
         Route::get('atendimento', [AssistantController::class, 'show'])->name('site.assistant.show');
         Route::post('atendimento/conversa', [AssistantController::class, 'start'])->middleware('throttle:assistant-public')->name('site.assistant.start');

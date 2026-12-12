@@ -53,6 +53,16 @@
         button.link-button { background: none; border: 0; color: var(--site-accent); text-decoration: underline; padding: 4px 2px; min-height: 0; font-weight: 700; }
         .coverage-warning { margin-top: 10px; border: 1px solid #FCD34D; background: #FFFBEB; color: #78350F; border-radius: 10px; padding: 12px 14px; }
         .coverage-warning p { margin: 0 0 4px; }
+        .slots { border: 1px solid var(--site-border); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
+        .slots legend { font-weight: 600; padding: 0 4px; }
+        .slots input[type=date] { width: 100%; max-width: 240px; font: inherit; padding: 10px 12px; min-height: 48px; border: 1px solid #94A3B8; border-radius: 10px; }
+        .slot-list { display: flex; flex-wrap: wrap; gap: 8px; }
+        .slot-list label { margin: 0; font-weight: 600; }
+        .slot-list input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+        .slot-list span { display: inline-flex; align-items: center; justify-content: center; min-width: 76px; min-height: 44px; padding: 0 12px; border: 1px solid #94A3B8; border-radius: 10px; cursor: pointer; }
+        .slot-list input:checked + span { background: var(--site-accent); border-color: var(--site-accent); color: #fff; }
+        .slot-list input:focus-visible + span { outline: 3px solid var(--site-accent); outline-offset: 2px; }
+        .slots .status { color: var(--site-muted); font-size: .95rem; margin: 0; }
         @media (max-width: 640px) { form > div > button[type=submit] { width: 100%; } button.locate { width: 100%; justify-content: center; } }
     </style>
 </head>
@@ -72,7 +82,11 @@
 
     @if ($sent)
         <div class="notice" role="status">
-            <strong>Solicitação recebida.</strong> {{ $business }} vai analisar o pedido e entrar em contato. Não é preciso enviar de novo.
+            @if ($bookedSlot)
+                <strong>Agendamento feito para {{ $bookedSlot }}.</strong> {{ $business }} recebeu sua solicitação e pode entrar em contato para combinar os detalhes. Não é preciso enviar de novo.
+            @else
+                <strong>Solicitação recebida.</strong> {{ $business }} vai analisar o pedido e entrar em contato. Não é preciso enviar de novo.
+            @endif
         </div>
     @endif
 
@@ -92,6 +106,20 @@
                     @endforeach
                 </select>
             </div>
+            @if (! empty($bookable))
+                {{-- Shown by the script only for a service that offers times; without JavaScript the form works as before. --}}
+                <fieldset class="slots" data-slots data-url="{{ $slotsUrl }}" data-bookable="{{ implode(',', $bookable) }}" data-time="{{ old('preferred_time') }}" hidden>
+                    <legend>Escolha um horário <span class="hint">(opcional)</span></legend>
+                    <div>
+                        <label for="preferred_date">Dia</label>
+                        <input type="date" id="preferred_date" name="preferred_date" value="{{ old('preferred_date') }}" min="{{ $firstDay }}" max="{{ $lastDay }}" disabled>
+                    </div>
+                    <p class="status" data-slots-status aria-live="polite">Escolha o dia para ver os horários livres.</p>
+                    <div class="slot-list" data-slots-list role="radiogroup" aria-label="Horários livres"></div>
+                    @error('preferred_time')<p class="error" role="alert">{{ $message }}</p>@enderror
+                    @error('preferred_date')<p class="error" role="alert">{{ $message }}</p>@enderror
+                </fieldset>
+            @endif
         @endif
         <div>
             @include('website.partials.municipality-field', [
@@ -148,6 +176,73 @@
         if (!button || !button.form) { return; }
         button.form.addEventListener('submit', function () { button.disabled = true; button.textContent = 'Enviando…'; });
         window.addEventListener('pageshow', function () { button.disabled = false; button.textContent = 'Enviar solicitação'; });
+    })();
+</script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
+    // Free times of the chosen service on the chosen day, read from the server; the server checks the time again on send.
+    (function () {
+        var box = document.querySelector('[data-slots]');
+        var select = document.getElementById('service_id');
+        if (!box || !select || !window.fetch) { return; }
+        var bookable = box.dataset.bookable.split(',');
+        var date = document.getElementById('preferred_date');
+        var list = box.querySelector('[data-slots-list]');
+        var status = box.querySelector('[data-slots-status]');
+        var button = document.querySelector('[data-send-button]');
+        var wanted = box.dataset.time;
+        var request = 0;
+
+        function label() {
+            var chosen = list.querySelector('input:checked');
+            if (button && !button.disabled) { button.textContent = chosen ? 'Enviar e agendar' : 'Enviar solicitação'; }
+        }
+
+        function clear(message) {
+            list.innerHTML = '';
+            status.textContent = message;
+            label();
+        }
+
+        function load() {
+            if (!date.value) { clear('Escolha o dia para ver os horários livres.'); return; }
+            var current = ++request;
+            clear('Buscando horários…');
+            fetch(box.dataset.url + '?servico=' + encodeURIComponent(select.value) + '&data=' + encodeURIComponent(date.value), { headers: { Accept: 'application/json' } })
+                .then(function (response) { if (!response.ok) { throw new Error(); } return response.json(); })
+                .then(function (data) {
+                    if (current !== request) { return; }
+                    var times = Array.isArray(data.times) ? data.times : [];
+                    if (times.length === 0) { clear('Sem horários livres neste dia. Tente outro dia ou envie sem horário.'); return; }
+                    status.textContent = 'Toque em um horário para agendar. Se preferir, envie sem horário.';
+                    times.forEach(function (time) {
+                        var option = document.createElement('label');
+                        var input = document.createElement('input');
+                        var text = document.createElement('span');
+                        input.type = 'radio';
+                        input.name = 'preferred_time';
+                        input.value = time;
+                        input.checked = time === wanted;
+                        input.addEventListener('change', label);
+                        text.textContent = time;
+                        option.appendChild(input);
+                        option.appendChild(text);
+                        list.appendChild(option);
+                    });
+                    label();
+                })
+                .catch(function () { if (current === request) { clear('Não foi possível buscar os horários agora. Envie sem horário que a empresa entra em contato.'); } });
+        }
+
+        function toggle() {
+            var on = bookable.indexOf(select.value) !== -1;
+            box.hidden = !on;
+            date.disabled = !on;
+            if (on) { load(); } else { clear('Escolha o dia para ver os horários livres.'); }
+        }
+
+        select.addEventListener('change', function () { wanted = ''; toggle(); });
+        date.addEventListener('change', function () { wanted = ''; load(); });
+        toggle();
     })();
 </script>
 </body>

@@ -125,6 +125,16 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('location-locate', fn (Request $request): Limit => Limit::perMinute(max(1, (int) config('geolocation.visitor_per_minute', 6)))->by('location-locate:'.$request->ip()));
 
         // Request form of a public site: a few sends per visitor and company, so the triage queue cannot be flooded.
+        // Free times of the request form: a visitor browsing days, never a crawler walking the calendar.
+        RateLimiter::for('site-slots', function (Request $request): array {
+            $site = is_string($request->route('segment')) ? $request->route('segment').'/'.$request->route('company') : $request->getHost();
+
+            return [
+                Limit::perMinute(30)->by('site-slots:'.$request->ip().'|'.$site),
+                Limit::perHour(200)->by('site-slots-hour:'.$request->ip().'|'.$site),
+            ];
+        });
+
         RateLimiter::for('site-request', function (Request $request): array {
             $site = is_string($request->route('segment')) ? $request->route('segment').'/'.$request->route('company') : $request->getHost();
 
