@@ -3,9 +3,7 @@
 use App\Enums\UserStatus;
 use App\Models\AuditLog;
 use App\Models\User;
-use App\Notifications\VerifyEmailNotification;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Notification;
 
 test('the command provisions a root admin with a hidden password', function () {
     $this->artisan('platform:root-admin', ['email' => 'root@abrasil.test', '--name' => 'Root Admin'])
@@ -21,27 +19,31 @@ test('the command provisions a root admin with a hidden password', function () {
         ->and($root->isRootAdmin())->toBeTrue();
 });
 
-test('a root admin created by the command confirms the e-mail before the console opens', function () {
-    Notification::fake();
-
+test('a root admin created by the command opens the console at once: there is no e-mail confirmation', function () {
     $this->artisan('platform:root-admin', ['email' => 'root.novo@abrasil.test', '--name' => 'Root Novo'])
         ->expectsQuestion('Senha (mínimo 8 caracteres)', 'senha-muito-segura-123')
         ->assertSuccessful();
 
     $root = User::query()->where('email', 'root.novo@abrasil.test')->firstOrFail();
 
-    expect($root->hasVerifiedEmail())->toBeFalse();
-    Notification::assertSentTo($root, VerifyEmailNotification::class);
-    $this->actingAs($root)->get('/rootadmin')->assertRedirect(route('verification.notice'));
+    $this->actingAs($root)->get('/rootadmin')->assertOk();
 });
 
-test('promoting an existing unverified user keeps the confirmation pending', function () {
+test('a user without a confirmed e-mail promoted by the command opens the console', function () {
     $user = User::factory()->unverified()->create(['email' => 'pendente@abrasil.test']);
 
     $this->artisan('platform:root-admin', ['email' => 'pendente@abrasil.test'])->assertSuccessful();
 
-    expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
-    $this->actingAs($user->fresh())->get('/rootadmin')->assertRedirect(route('verification.notice'));
+    $this->actingAs($user->fresh())->get('/rootadmin')->assertOk();
+});
+
+test('the command also answers to rootadmin:create', function () {
+    $this->artisan('rootadmin:create', ['email' => 'alias@abrasil.test', '--name' => 'Root Alias'])
+        ->expectsQuestion('Senha (mínimo 8 caracteres)', 'senha-muito-segura-123')
+        ->expectsOutput('RootAdmin criado.')
+        ->assertSuccessful();
+
+    expect(User::query()->where('email', 'alias@abrasil.test')->sole()->isRootAdmin())->toBeTrue();
 });
 
 test('the command never writes the password to the audit log', function () {

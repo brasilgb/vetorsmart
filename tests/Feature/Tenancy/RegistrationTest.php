@@ -7,13 +7,13 @@ use App\Models\Tenant;
 use App\Models\TenantSetting;
 use App\Models\TenantUser;
 use App\Models\User;
-use App\Notifications\VerifyEmailNotification;
+use App\Notifications\WelcomeNotification;
 use App\Services\AuditLogger;
 use App\Services\TenantRegistrationService;
 use Database\Seeders\SegmentSeeder;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Route;
 use Mockery\MockInterface;
 
 beforeEach(function () {
@@ -58,52 +58,42 @@ test('a company and its owner are created and the owner is signed in', function 
         ->toBe('Clean Pro Ltda');
 });
 
-test('registration sends the confirmation link and keeps the panel closed until the e-mail is verified', function () {
+test('registration opens the panel at once and sends the welcome e-mail when SMTP is active', function () {
     Notification::fake();
+    config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.example.com']);
 
     $this->post(route('register.store'), registrationPayload());
 
     $user = User::query()->where('email', 'ana@example.com')->firstOrFail();
 
-    expect($user->email_verified_at)->toBeNull();
-    Notification::assertSentTo($user, VerifyEmailNotification::class);
+    Notification::assertSentTo($user, WelcomeNotification::class, fn (WelcomeNotification $notification): bool => ! $notification->addedByTeam && $notification->companyName === 'Clean Pro Ltda');
 
-    $this->get(route('dashboard'))->assertRedirect(route('verification.notice'));
-    $this->get(route('tenant.customers.index'))->assertRedirect(route('verification.notice'));
-    $this->get(route('verification.notice'))->assertOk();
-});
-
-test('the confirmation link opens the panel', function () {
-    $this->post(route('register.store'), registrationPayload());
-
-    $user = User::query()->where('email', 'ana@example.com')->firstOrFail();
-    $link = URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => sha1($user->email)]);
-
-    $this->get($link)->assertRedirect();
-
-    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
     $this->get(route('dashboard'))->assertOk();
+    $this->get(route('tenant.customers.index'))->assertOk();
 });
 
-test('a confirmation link for another account confirms nothing and explains the refusal', function () {
-    $this->post(route('register.store'), registrationPayload());
+test('without SMTP the welcome e-mail is not sent, and the registration still completes', function (string $mailer, ?string $host) {
+    Notification::fake();
+    config(['mail.default' => $mailer, 'mail.mailers.smtp.host' => $host]);
 
-    $user = User::query()->where('email', 'ana@example.com')->firstOrFail();
-    $other = User::factory()->unverified()->create();
-    $link = URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $other->id, 'hash' => sha1($other->email)]);
+    $this->post(route('register.store'), registrationPayload())->assertRedirect(route('dashboard', absolute: false));
 
-    $this->get($link)
-        ->assertRedirect(route('verification.notice'))
-        ->assertSessionHas('verification_error');
+    Notification::assertNotSentTo(User::query()->where('email', 'ana@example.com')->firstOrFail(), WelcomeNotification::class);
+})->with([
+    'mailer log' => ['log', 'smtp.example.com'],
+    'SMTP sem host' => ['smtp', null],
+]);
 
-    expect($user->fresh()->hasVerifiedEmail())->toBeFalse()
-        ->and($other->fresh()->hasVerifiedEmail())->toBeFalse();
+test('the confirmation screen and links no longer exist', function () {
+    expect(Route::has('verification.notice'))->toBeFalse()
+        ->and(Route::has('verification.verify'))->toBeFalse()
+        ->and(Route::has('verification.send'))->toBeFalse();
 });
 
-test('an unverified account cannot use the tenant API', function () {
+test('a new account uses the tenant API at once', function () {
     $this->post(route('register.store'), registrationPayload());
 
-    $this->getJson('/api/v1/tenant/customers')->assertForbidden();
+    $this->getJson('/api/v1/tenant/customers')->assertOk();
 });
 
 test('registration refuses the reserved homologation prefix', function (string $name) {

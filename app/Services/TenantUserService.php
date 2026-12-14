@@ -8,6 +8,7 @@ use App\Enums\UserStatus;
 use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
+use App\Notifications\WelcomeNotification;
 use App\Services\Billing\SeatService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +25,8 @@ class TenantUserService
     ) {}
 
     /**
-     * Create a user and attach them to the tenant. The account starts unverified and receives the confirmation link.
+     * Create a user and attach them to the tenant. The account works at once; the user gets the welcome e-mail when
+     * SMTP is active.
      * Refused when every user seat of the subscription is taken.
      */
     public function create(Tenant $tenant, string $name, string $email, string $password, TenantRole $role, User $actor): TenantUser
@@ -54,8 +56,8 @@ class TenantUserService
             return $membership;
         });
 
-        // The new user confirms the e-mail before the private areas open. Sent after the commit, never for a rollback.
-        $membership->user?->sendEmailVerificationNotification();
+        // Sent after the commit, never for a rollback.
+        $membership->user?->notify(new WelcomeNotification($tenant->name, addedByTeam: true));
 
         return $membership;
     }

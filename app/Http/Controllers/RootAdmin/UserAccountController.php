@@ -65,21 +65,4 @@ class UserAccountController extends Controller
 
         return back();
     }
-
-    /**
-     * Send a new confirmation link to an account whose address is not confirmed (including legacy accounts).
-     */
-    public function resendVerification(Request $request, User $user, AuditLogger $auditLogger): RedirectResponse
-    {
-        if ($user->hasVerifiedEmail()) {
-            throw ValidationException::withMessages(['user' => 'Este e-mail já está confirmado.']);
-        }
-
-        $user->sendEmailVerificationNotification();
-        $auditLogger->record('platform.verification_resent', null, $user, [], $this->actor($request));
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Link de confirmação enviado para o e-mail da conta.']);
-
-        return back();
-    }
 }

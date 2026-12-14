@@ -17,7 +17,7 @@ class UserController extends Controller
     public function index(Request $request): Response
     {
         $query = TenantUser::query()
-            ->with(['user:id,name,email,status,is_root_admin,email_verified_at,email_verification_legacy_at', 'tenant:id,name'])
+            ->with(['user:id,name,email,status,is_root_admin', 'tenant:id,name'])
             ->orderByDesc('id');
 
         $term = $request->string('q')->trim()->value();
@@ -47,12 +47,6 @@ class UserController extends Controller
                 'email' => $membership->user?->email,
                 'user_id' => $membership->user_id,
                 'user_status' => $membership->user?->status->value,
-                'email_state' => match (true) {
-                    $membership->user === null => null,
-                    $membership->user->hasVerifiedEmail() => 'verified',
-                    $membership->user->hasLegacyEmailAccess() => 'legacy',
-                    default => 'pending',
-                },
                 'is_self' => $membership->user_id === $request->user()?->getKey(),
                 'tenant' => $membership->tenant?->name,
                 'tenant_id' => $membership->tenant_id,

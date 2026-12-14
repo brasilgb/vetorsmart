@@ -28,6 +28,13 @@ class CreateRootAdmin extends Command
         {--password-stdin : Lê a senha da entrada padrão (modo sem terminal)}';
 
     /**
+     * Other names the command answers to.
+     *
+     * @var list<string>
+     */
+    protected $aliases = ['rootadmin:create'];
+
+    /**
      * The console command description.
      *
      * @var string
@@ -86,10 +93,7 @@ class CreateRootAdmin extends Command
                 'status' => UserStatus::Active,
             ]);
             $user->is_root_admin = true;
-            // Being typed by the operator or holding the RootAdmin role does not prove the address belongs to the
-            // person: the new administrator confirms it through the link before the RootAdmin opens (verified.strict).
             $user->save();
-            $user->sendEmailVerificationNotification();
             $created = true;
         }
 

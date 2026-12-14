@@ -390,8 +390,6 @@ class OperationalNotifier
                     ? collect([$assignee])
                     : User::query()->where('is_root_admin', true)->where('status', UserStatus::Active->value)->get();
 
-                $recipients = $recipients->filter(fn (User $user): bool => $user->hasVerifiedEmail());
-
                 if ($recipients->isEmpty()) {
                     return;
                 }
@@ -617,7 +615,7 @@ class OperationalNotifier
 
             $user = $membership->user;
 
-            if ($user === null || ! $user->hasVerifiedEmail() || ! $this->wantsEmail($membership, $category)) {
+            if ($user === null || ! $this->wantsEmail($membership, $category)) {
                 continue;
             }
 

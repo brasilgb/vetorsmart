@@ -10,7 +10,7 @@ use App\Models\Tenant;
 use App\Models\TenantSetting;
 use App\Models\TenantUser;
 use App\Models\User;
-use App\Notifications\VerifyEmailNotification;
+use App\Notifications\WelcomeNotification;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia;
 
@@ -236,8 +236,9 @@ test('owners and admins can read and update company settings', function () {
     expect(TenantSetting::query()->forTenant($this->tenantA)->value('business_name'))->toBe('Alfa Administrada');
 });
 
-test('a user added by the team receives the confirmation link and reaches the panel only after confirming', function () {
+test('a user added by the team gets the welcome e-mail and reaches the panel at once', function () {
     Notification::fake();
+    config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.example.com']);
 
     $this->actingAs($this->owner)->post('/equipe', [
         'name' => 'Operador Novo',
@@ -249,8 +250,7 @@ test('a user added by the team receives the confirmation link and reaches the pa
 
     $created = User::query()->where('email', 'operador.novo@example.com')->firstOrFail();
 
-    expect($created->hasVerifiedEmail())->toBeFalse();
-    Notification::assertSentTo($created, VerifyEmailNotification::class);
+    Notification::assertSentTo($created, WelcomeNotification::class, fn (WelcomeNotification $notification): bool => $notification->addedByTeam && $notification->companyName === $this->tenantA->name);
 
-    $this->actingAs($created)->get('/clientes')->assertRedirect(route('verification.notice'));
+    $this->actingAs($created)->get('/clientes')->assertOk();
 });

@@ -4,9 +4,7 @@ namespace App\Models;
 
 use App\Enums\UserStatus;
 use App\Notifications\ResetPasswordNotification;
-use App\Notifications\VerifyEmailNotification;
 use Database\Factories\UserFactory;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,7 +29,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable(['name', 'email', 'password', 'status'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements MustVerifyEmail
+class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
@@ -52,35 +50,6 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isRootAdmin(): bool
     {
         return $this->is_root_admin && $this->isActive();
-    }
-
-    /**
-     * Legacy access: the account existed before e-mail confirmation started and has not confirmed its address yet. It
-     * keeps the access it already had to the panel (no lockout on deploy), but it is NOT a confirmed address: sensitive
-     * operations (RootAdmin, billing, team management) still require the real confirmation. It ends when the address
-     * is confirmed, when the e-mail is changed, or after PLATFORM_LEGACY_EMAIL_GRACE_UNTIL, when that date is set.
-     */
-    public function hasLegacyEmailAccess(): bool
-    {
-        if ($this->hasVerifiedEmail() || $this->email_verification_legacy_at === null) {
-            return false;
-        }
-
-        $graceUntil = config('platform.legacy_email_grace_until');
-
-        if (! is_string($graceUntil) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $graceUntil) !== 1) {
-            return true;
-        }
-
-        return now()->lte(Carbon::parse($graceUntil)->endOfDay());
-    }
-
-    /**
-     * Send the e-mail confirmation link through the queue (see VerifyEmailNotification).
-     */
-    public function sendEmailVerificationNotification(): void
-    {
-        $this->notify(new VerifyEmailNotification);
     }
 
     /**

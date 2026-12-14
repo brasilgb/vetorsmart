@@ -1,110 +1,110 @@
-# Execução: operação, agenda e sites (desenvolvimento local)
+# Execução: botões do site público (Solicitar orçamento e Falar no WhatsApp)
 
-Data: 12/12/2026. Local: máquina de desenvolvimento (WSL), `gateway/vetorsmart/`. Nada foi implantado na VPS.
+Data: 12/12/2026. Local: máquina de desenvolvimento (WSL), `gateway/vetorsmart/`, branch `main`. Nada foi enviado ao remoto, implantado ou alterado na VPS.
 
-O registro anterior deste arquivo (SMTP-01 e GROWTH-03.1, 20/11/2026) foi substituído e continua no git, no commit `bd54ed2`.
+O `correio.md` mudou desde a execução anterior (GROWTH-03.1 local), e o conteúdo anterior deste arquivo foi substituído. As alterações locais que já existiam foram preservadas: CSP, apelido `rootadmin:create` e remoção da confirmação de e-mail.
 
 ## Parecer
 
-- **Concluído:** 12 commits em 4 branches empilhadas, todas enviadas ao GitHub (`brasilgb/vetorsmart`).
-- **Ainda não está em produção:** nenhum PR foi mergeado e nada foi implantado.
-- **Testes:** suíte completa com 949 testes (934 aprovados, 15 pulados, 0 falhas). Pint ok, tsc ok, build ok.
-- **Verificação visual:** não foi feita. O Chrome não estava conectado e não há usuário de demonstração com senha conhecida no banco local. O teste manual ficou com o usuário.
+- **"Falar no WhatsApp":** corrigido. Agora abre a conversa com o número completo, com DDI, e com a mensagem sugerida.
+- **"Solicitar orçamento":** no site publicado, o botão já levava ao formulário certo. A falha reproduzida estava na prévia do Meu Site, onde o botão era `#`. Corrigido.
+- **Testes:** 21 testes novos. A suíte completa passou: 940 aprovados, 15 pulados, nenhuma falha.
+- **Validação no navegador:** Playwright em desktop e celular, todas as 34 verificações ok.
 
-## Branches (cada uma parte da anterior)
+## 1. Reprodução
 
-| Ordem | Branch | Base para o PR | Commits |
+Site local de prestador: TecLar Assistência Técnica, `http://localhost:8000/assistencia-tecnica/teclar`, com WhatsApp cadastrado como `(51) 90000-0404`.
+
+| Botão | href gerado | Destino | Causa |
 |---|---|---|---|
-| 1 | `feat/site-slot-picker` | `main` | `807d029` a `ea2a4c9` |
-| 2 | `fix/site-audit` | `feat/site-slot-picker` | `0cc7148` a `e9c33a0` |
-| 3 | `feat/confirmation-policy` | `fix/site-audit` | `cdf22b4`, `cf2599f` |
+| Falar no WhatsApp (seção principal e rodapé) | `https://wa.me/51900000404` | O WhatsApp lê `51` como código do Peru: número inexistente e página genérica, sem mensagem | O template tirava a formatação do número (`preg_replace('/\D+/', '', …)`) mas não acrescentava o 55 e não montava a mensagem. Não usava a normalização que já existia em `App\Support\WhatsApp`. A página de atendimento (`atendimento.blade.php`) tinha o mesmo defeito. |
+| Solicitar orçamento (site publicado: cabeçalho, seção principal, cards e rodapé) | `…/assistencia-tecnica/teclar/solicitar`, ou `?servico=N` nos cards | Formulário da empresa, com o serviço pré-selecionado | Sem defeito. Conferido também no subdomínio (`https://climatotal.vetorsmart.test/solicitar`, resposta 200) e nos cards do Portal Regional (`…/solicitar?origem=portal&ref=…`). |
+| Solicitar orçamento (prévia do Meu Site) | `#` | Fica na mesma página | Em `WebsiteController::preview`, o link de solicitação era fixo em `#`. |
 
-Para mergear, siga essa ordem. Também dá para abrir um único PR de `feat/confirmation-policy` para `main` com tudo junto. O `gh` não está instalado, então os PRs são abertos pelo navegador.
+A falha relatada no site publicado não se repetiu por nenhum dos três caminhos locais: endereço por caminho, subdomínio e portal. Se ela continua em produção, vale conferir lá o endereço público (`platform.public_url`) e o esquema (`platform.public_scheme`). Esses dois valores montam o link, e eu não tenho acesso a eles daqui.
 
-## O que foi feito
+## 2. Correções
 
-### Agenda e operação
+### Falar no WhatsApp
 
-1. **Lembrete e confirmação pelo cliente** (`807d029`)
-   - Lembrete por e-mail antes do horário, com link assinado para confirmar presença ou cancelar.
-   - Selo de resposta do cliente na agenda e na solicitação.
-2. **Proposta/orçamento** (`9995976`)
-   - Itens com valores em centavos.
-   - Envio por e-mail e WhatsApp.
-   - Página pública do cliente para aprovar ou recusar, com motivo.
-   - Revisão, cancelamento e numeração por empresa.
-   - Tabela `quotes`.
-3. **Visita técnica** (`0f63574`)
-   - Um serviço marcado com "exige avaliação" só agenda o atendimento depois de uma proposta aprovada. Antes disso, agenda-se uma visita técnica (60 min por padrão).
-   - Registro do resultado da visita.
-   - Colunas `kind` e `visit_findings` em `appointments`.
-4. **Intervalo de deslocamento** (`435ecf6`)
-   - Minutos livres entre atendimentos do mesmo profissional, de 0 a 120.
-   - Configurado em Configurações > Preferências.
-5. **Avaliação no Google** (`96340c6`)
-   - O e-mail de serviço concluído inclui o botão "Avaliar no Google".
-   - A solicitação concluída oferece o pedido pronto para enviar por WhatsApp.
-6. **Política de confirmação de agendamento** (`cdf22b4`). A configuração existia, mas não tinha efeito. Agora:
-   - **Sem confirmação:** o agendamento já vale, e o cliente só pode cancelar.
-   - **Cliente confirma:** o fluxo do item 1.
-   - **Confirmação pela equipe:** o agendamento feito pelo cliente (site ou assistente) reserva o horário e espera a equipe confirmar ou recusar na solicitação.
-   - A migration muda as empresas que estavam com `manual` (padrão antigo, nunca aplicado) para `customer_confirmation`. Assim nenhuma empresa muda de comportamento sem escolher.
-   - Nova coluna `appointments.awaiting_team_at`.
-7. **Configurações** (`cf2599f`)
-   - A cor da marca passa a colorir as páginas de proposta e de agendamento do cliente. Quando a cor não tem contraste suficiente sobre branco, ela é escurecida. Também vira a cor inicial de um site novo.
-   - "Modos de atendimento" e "Mensagem de boas-vindas" saíram da tela. Não tinham efeito e duplicavam o Meu Site e o Assistente. As colunas e a API foram mantidas.
+- **Normalização:** `App\Support\WhatsApp::number()` é usado pelo site, pelas propostas, pelos lembretes e pelo pedido de avaliação.
+  - Número brasileiro com DDD e sem DDI recebe 55. O 0 de longa distância é ignorado.
+  - Número já com 55 é mantido.
+  - Número escrito com `+` ou `00` é tratado como internacional e mantido se tiver de 8 a 15 dígitos.
+  - Qualquer outro formato é recusado.
+- **Mensagem:** a sugerida no correio fica em `WhatsApp::SITE_VISIT_MESSAGE` e vai codificada no link (`?text=`). O visitante pode editar antes de enviar.
+- **Site** (`site.blade.php`): o botão da seção principal e o contato do rodapé usam o link normalizado e abrem em nova aba.
+  - Com número ausente ou inválido, o botão some.
+  - No rodapé, o número inválido aparece só como texto.
+  - O formulário continua disponível.
+- **Página de atendimento** (`atendimento.blade.php`): mesmo link, e sem link quando o número é inválido.
 
-### Sites
+### Solicitar orçamento
 
-8. **Escolha de horário no formulário do site** (`ea2a4c9`)
-   - O cliente vê os horários livres dos próximos 30 dias e já sai agendado.
-   - Endpoint `/solicitar/horarios`, com limite de taxa próprio.
-9. **Site sai do ar com assinatura suspensa ou cancelada** (`0cc7148`). Vale para o site e para o portal regional.
-10. **Domínio próprio** (`c0e8d95`)
-    - O pedido de domínio pendente expira em 72 h.
-    - O domínio verificado é reverificado todo dia (`domains:recheck`, às 04:10).
-    - Depois de 3 falhas seguidas, o domínio volta a pendente e o dono da empresa é avisado.
-11. **Proteção contra abuso** (`69ddc1c`)
-    - Tetos por site, além dos tetos por IP, no assistente e no formulário.
-    - Armadilha de tempo no formulário: envio em menos de 3 s ou com o campo adulterado é tratado como robô.
-12. **Aviso de alterações não publicadas** no Meu Site (`e9c33a0`).
+- **Prévia do Meu Site:** o botão abre o formulário público real da empresa quando o site está no ar. Enquanto não há formulário público (site nunca publicado ou fora do ar), continua `#`.
+- **Fluxo de envio** (`SiteRequestController`, sem mudanças):
+  - a solicitação vai para a empresa do endereço;
+  - um serviço de outra empresa, ou não publicado, não é pré-selecionado nem anexado;
+  - a origem Portal Regional continua vindo só do registro feito no servidor (`PortalReferral`).
 
-## Migrations novas (rodam no deploy)
+## 3. Testes
 
-- `quotes` e `quote_items`.
-- Em `appointments`: `kind` e `visit_findings`.
-- Em `tenant_domains`: `last_checked_at` e `check_failures`.
-- Em `appointments`: `awaiting_team_at`, mais a troca do padrão de `tenant_settings.confirmation_policy`.
+| Verificação | Resultado |
+|---|---|
+| `tests/Feature/Websites/SiteCallToActionTest.php` (novo) | 21/21 |
+| Suíte completa | 940 aprovados, 15 pulados, 0 falhas |
+| Pint | ok |
+| PHPStan | 12 erros, todos já existentes e em arquivos não alterados |
 
-## O que falta
+O teste novo cobre:
+- os 5 CTAs de orçamento e o serviço pré-selecionado;
+- o envio criando a solicitação para a empresa certa, com o serviço escolhido;
+- o serviço de outra empresa, que não é pré-selecionado nem anexado;
+- o número e a mensagem decodificada do WhatsApp;
+- um número internacional mantido;
+- a empresa sem WhatsApp e a empresa com número inválido;
+- a prévia antes e depois de publicar;
+- 13 formatos de número.
 
-### Para colocar em produção
+A suíte completa foi rodada com `APP_URL=http://localhost`. Com o `APP_URL=http://localhost:8000` do `.env` local, um teste de prévia do Meu Site (`SitesPortalLocationTest`) falha, mas isso já acontecia antes e não tem relação com esta mudança.
 
-1. Abrir e mergear os PRs na ordem da tabela de branches.
-2. Implantar na VPS e rodar `php artisan migrate --force`.
-3. Conferir se o scheduler roda os comandos novos: o lembrete de agendamento e o `domains:recheck`.
-4. Fazer o teste manual no painel:
-   - proposta e página do cliente;
-   - visita técnica;
-   - intervalo de deslocamento;
-   - as três políticas de confirmação;
-   - seletor de horário no site;
-   - cor da marca.
+### Playwright (desktop 1366 px e celular 390 px)
 
-### Dependem da VPS
+- **Cliques:** todos os botões "Solicitar orçamento" foram clicados (cabeçalho, seção principal, 7 cards e rodapé). Todos abrem `/assistencia-tecnica/teclar/solicitar`, e os cards chegam com o serviço do card selecionado.
+- **WhatsApp:** o link aponta para `https://wa.me/5551900000404`, e a mensagem decodificada é igual à sugerida. As chamadas a `wa.me` e `whatsapp.com` foram bloqueadas no navegador e nenhuma aconteceu.
+- **Envio:** com dados de teste, a confirmação aparece. Foram criadas as solicitações #16 e #17, as duas da TecLar, com origem `public_site`, serviço "Conserto de micro-ondas" e situação "triagem feita".
+- **Empresa sem WhatsApp:** criei uma empresa local para este caso, "Limpa Já (demo)" (`/limpeza/sem-whats`). O site dela fica sem botão nem link de WhatsApp, e "Solicitar orçamento" continua lá.
+- **Serviço de outra empresa:** abrindo o formulário da TecLar com `?servico=8`, que é o serviço da Limpa Já, o serviço não aparece na lista nem fica selecionado.
+- Nenhum erro de página.
+- Capturas em `/tmp/claude-1000/s/261710720643/scratchpad/shots/`.
 
-5. **HTTPS para domínio próprio do cliente:** certificado automático para cada domínio verificado. Está planejado e não foi feito.
-6. **Subdomínios** `nome.vetorsmart.com.br`: ativar `PLATFORM_SUBDOMAIN_SITES` e o DNS curinga.
-7. **SMTP-01:** continua bloqueada até haver a senha do SMTP institucional no `.env` da infra-abrasil. Sem ela, `MAIL_MAILER` segue `log`, e nenhum dos e-mails novos chega ao cliente: lembrete, proposta, confirmação e avaliação.
+## 4. Arquivos alterados
 
-### Opcionais, para depois
+- `app/Support/WhatsApp.php`: normalização internacional e mensagem do site.
+- `resources/views/website/site.blade.php`: botão e contato do WhatsApp.
+- `resources/views/website/atendimento.blade.php`: contato do WhatsApp.
+- `app/Http/Controllers/Tenant/WebsiteController.php`: link de orçamento na prévia.
+- `tests/Feature/Websites/SiteCallToActionTest.php`: novo.
 
-8. Remover da API v1 os campos `service_modes` e `welcome_message`, que ficaram sem uso. Hoje são mantidos para não quebrar integrações.
-9. Para testar localmente: definir `PLATFORM_DEMO_PASSWORD` e rodar o `VetorSmartDemoSeeder`.
+## 5. Repetir a validação
 
-## Restrições cumpridas
+O jeito mais rápido:
 
-- Nenhuma alteração na VPS, em `.env`, compose, Nginx ou credenciais.
-- Cobrança e autenticação: nada alterado.
-- Nenhuma dependência nova.
-- O push de cada branch foi feito só com autorização explícita.
+```
+php artisan test tests/Feature/Websites/SiteCallToActionTest.php
+```
+
+No navegador, com `php artisan serve` e `npm run dev` rodando:
+
+```
+cd /tmp/claude-1000/s/261710720643/scratchpad/pw && CHROME_BIN=$(ls ~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome) node cta.cjs ../shots
+```
+
+Esse script está numa pasta temporária, fora do repositório.
+
+## Pendências
+
+1. A falha de "Solicitar orçamento" no site publicado não se repetiu localmente. Se ela ainda aparece em produção, falta saber o endereço exato onde foi vista.
+2. No painel, a ficha do cliente (`CustomerController`, linha 148) ainda monta o link do WhatsApp do cliente sem a normalização. Isso fica fora do site público e não foi alterado.
+3. Dados de teste locais: as solicitações #16 e #17 da TecLar e a empresa "Limpa Já (demo)".
+4. Nada foi commitado.

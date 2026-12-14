@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('rootadmin')
     ->name('rootadmin.')
-    ->middleware(['auth', 'verified.strict', 'can:platform-admin'])
+    ->middleware(['auth', 'can:platform-admin'])
     ->group(function () {
         Route::get('/', DashboardController::class)->name('dashboard');
 
@@ -44,7 +44,6 @@ Route::prefix('rootadmin')
         Route::get('users', [UserController::class, 'index'])->name('users.index');
         Route::post('users/{user}/suspender', [UserAccountController::class, 'suspend'])->whereNumber('user')->name('users.suspend');
         Route::post('users/{user}/reativar', [UserAccountController::class, 'reactivate'])->whereNumber('user')->name('users.reactivate');
-        Route::post('users/{user}/reenviar-confirmacao', [UserAccountController::class, 'resendVerification'])->whereNumber('user')->middleware('throttle:6,1')->name('users.resend-verification');
 
         Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
         Route::get('ia', AiUsageController::class)->name('ai.index');

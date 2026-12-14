@@ -6,6 +6,7 @@ use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\Segment;
 use App\Models\User;
+use App\Notifications\WelcomeNotification;
 use App\Services\TenantRegistrationService;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
@@ -36,8 +37,8 @@ class CreateNewUser implements CreatesNewUsers
     public function __construct(private TenantRegistrationService $registration) {}
 
     /**
-     * Validate the input and create the company together with its owner. The account starts unverified, and the
-     * private areas stay closed until the e-mail is confirmed.
+     * Validate the input and create the company together with its owner. The account works at once; the owner gets
+     * the welcome e-mail when SMTP is active.
      *
      * @param  array<string, string>  $input
      */
@@ -55,13 +56,17 @@ class CreateNewUser implements CreatesNewUsers
             'company_name.not_regex' => 'Este nome é reservado. Escolha outro nome para a empresa.',
         ])->validate();
 
-        return $this->registration->register([
+        $user = $this->registration->register([
             'company_name' => $input['company_name'],
             'segment_id' => (int) $input['segment_id'],
             'name' => $input['name'],
             'email' => $input['email'],
             'password' => $input['password'],
         ]);
+
+        $user->notify(new WelcomeNotification($input['company_name']));
+
+        return $user;
     }
 
     /**

@@ -98,7 +98,7 @@ Route::prefix('proposta/{quote}/{stamp}')
         Route::post('recusar', [QuoteLinkController::class, 'reject'])->name('quote.customer.reject');
     });
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth'])->group(function () {
     Route::get('dashboard', DashboardController::class)
         ->middleware(['tenant.resolve', 'subscription.access'])
         ->name('dashboard');

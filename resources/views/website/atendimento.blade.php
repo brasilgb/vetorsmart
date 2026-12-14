@@ -101,8 +101,9 @@
                 @if (filled($contact['phone'] ?? null))
                     <a href="tel:{{ preg_replace('/\D+/', '', $contact['phone']) }}">Telefone: {{ $contact['phone'] }}</a>
                 @endif
-                @if (filled($contact['whatsapp'] ?? null))
-                    <a href="https://wa.me/{{ preg_replace('/\D+/', '', $contact['whatsapp']) }}" rel="noopener">WhatsApp: {{ $contact['whatsapp'] }}</a>
+                @php($whatsUrl = \App\Support\WhatsApp::url($contact['whatsapp'] ?? null, \App\Support\WhatsApp::SITE_VISIT_MESSAGE))
+                @if ($whatsUrl !== null)
+                    <a href="{{ $whatsUrl }}" rel="noopener" target="_blank">WhatsApp: {{ $contact['whatsapp'] }}</a>
                 @endif
                 @if (filled($contact['email'] ?? null))
                     <a href="mailto:{{ $contact['email'] }}">E-mail: {{ $contact['email'] }}</a>

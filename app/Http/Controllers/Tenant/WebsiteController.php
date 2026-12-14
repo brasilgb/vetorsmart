@@ -13,11 +13,13 @@ use App\Models\TenantSetting;
 use App\Services\Location\MunicipalityDirectory;
 use App\Services\Portal\PortalDirectory;
 use App\Services\Tenancy\TenantContext;
+use App\Services\Websites\PublicSiteAddress;
 use App\Services\Websites\SegmentTheme;
 use App\Services\Websites\SeoSuggestion;
 use App\Services\Websites\WebsiteDraft;
 use App\Services\Websites\WebsiteMedia;
 use App\Services\Websites\WebsitePresenter;
+use App\Services\Websites\WebsiteResolver;
 use App\Services\Websites\WebsiteService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -149,7 +151,7 @@ class WebsiteController extends Controller
      * Preview of the current draft, rendered with the public template. Never indexed. With ?dispositivo=celular the
      * same preview is shown inside a phone-sized frame.
      */
-    public function preview(Request $request, TenantContext $context, WebsiteService $websites): View
+    public function preview(Request $request, TenantContext $context, WebsiteService $websites, PublicSiteAddress $address, WebsiteResolver $resolver): View
     {
         $tenant = $context->requireTenant();
 
@@ -167,8 +169,21 @@ class WebsiteController extends Controller
             'preview' => true,
             'mediaBase' => url('/meu-site/previa/midia').'/',
             'ogImage' => null,
-            'links' => ['home' => null, 'services' => null, 'assistant' => null, 'request' => '#'],
+            'links' => ['home' => null, 'services' => null, 'assistant' => null, 'request' => $this->previewRequestLink($tenant, $address, $resolver)],
         ]);
+    }
+
+    /**
+     * Where "Solicitar orçamento" leads in the preview: the company's real request form while its site is online, so
+     * the button can be tried; "#" while there is no public form yet (site never published, or out of the air).
+     */
+    private function previewRequestLink(Tenant $tenant, PublicSiteAddress $address, WebsiteResolver $resolver): string
+    {
+        $tenant->loadMissing('segment');
+        $home = $address->home($tenant);
+        $online = $tenant->segment !== null && $resolver->resolvePath((string) $tenant->segment->slug, (string) $tenant->slug) !== null;
+
+        return $home !== null && $online ? $home.'/solicitar' : '#';
     }
 
     /**
