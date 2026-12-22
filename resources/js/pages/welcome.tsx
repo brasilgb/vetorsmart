@@ -8,17 +8,17 @@ import { HeroSection } from '@/components/landing/hero-section';
 import { JourneySection } from '@/components/landing/journey-section';
 import { LandingFooter } from '@/components/landing/landing-footer';
 import { LandingHeader } from '@/components/landing/landing-header';
-import { PricingSection } from '@/components/landing/pricing-section';
+import { PricingSection, type LandingOffer } from '@/components/landing/pricing-section';
 import { SectionShell } from '@/components/landing/section-shell';
 import { SegmentMosaic, type LandingSegment } from '@/components/landing/segment-mosaic';
 
-type Props = { segments: LandingSegment[] };
+type Props = { segments: LandingSegment[]; plans: LandingOffer[] };
 
 /**
  * Public commercial page, following the Stitch "VetorSmart — Landing Page Oficial" screens with the
  * hero imagery kept. Composition only: every block lives in components/landing.
  */
-export default function Welcome({ segments }: Props) {
+export default function Welcome({ segments, plans }: Props) {
     return (
         <>
             <Head title="VetorSmart — Seu negócio mais organizado" />
@@ -34,7 +34,7 @@ export default function Welcome({ segments }: Props) {
                         tone="canvas"
                         eyebrow="Recursos essenciais"
                         title="Tudo o que sua empresa precisa em um único lugar."
-                        lead="Projetado para simplificar o dia a dia e gerar novos negócios sem complexidade. Recursos em desenvolvimento estão identificados em cada card."
+                        lead="Projetado para simplificar o dia a dia e gerar novos negócios sem complexidade. O que ainda não está pronto aparece identificado."
                     >
                         <FeatureVisualGrid />
                     </SectionShell>
@@ -52,9 +52,9 @@ export default function Welcome({ segments }: Props) {
                         tone="tint"
                         eyebrow="Sem surpresas"
                         title="Planos simples e transparentes."
-                        lead="Sem taxas escondidas. Cada recurso mostra se já está disponível ou em desenvolvimento."
+                        lead="Todos os recursos nos dois planos. Escolha pelo tamanho da sua equipe."
                     >
-                        <PricingSection />
+                        <PricingSection plans={plans} />
                     </SectionShell>
 
                     <SectionShell
@@ -64,7 +64,7 @@ export default function Welcome({ segments }: Props) {
                         title="Perguntas frequentes"
                         lead="Respostas diretas sobre como o VetorSmart funciona hoje."
                     >
-                        <FaqSection />
+                        <FaqSection plans={plans} />
                     </SectionShell>
 
                     <FinalCtaSection />

@@ -26,8 +26,6 @@ class GlobalSettingsController extends Controller
     public function __invoke(PlanCatalog $catalog, BillingEnforcement $enforcement): Response
     {
         $billing = BillingSetting::current();
-        $plan = Plan::main();
-        $offer = $catalog->offer($plan);
 
         return Inertia::render('rootadmin/settings/index', [
             'sections' => [
@@ -45,11 +43,7 @@ class GlobalSettingsController extends Controller
                 [
                     'title' => 'Assinaturas',
                     'items' => [
-                        $this->item('Plano vigente', $plan->name, 'configured', $plan->pricesApproved() ? 'Valores aprovados.' : 'Valores provisórios, não aprovados.'),
-                        $this->item('Ciclos disponíveis', $offer['cycles'] === [] ? 'Nenhum com valor' : implode(', ', array_map(fn (array $cycle): string => $cycle['label'], $offer['cycles'])), $offer['cycles'] === [] ? 'unavailable' : 'configured'),
-                        $this->item('Período de teste', "{$plan->trial_days} dias", 'configured'),
-                        $this->item('Usuários incluídos', $plan->included_users === null ? 'Sem limite' : (string) $plan->included_users, $plan->included_users === null ? 'disabled' : 'configured'),
-                        $this->item('Franquia mensal de IA', $plan->ai_monthly_credits === null ? 'Não definida' : "{$plan->ai_monthly_credits} créditos", $plan->ai_monthly_credits === null ? 'disabled' : 'configured'),
+                        ...Plan::offered()->map(fn (Plan $plan): array => $this->planItem($plan, $catalog))->all(),
                         $this->item('Cobrança em vigor', $enforcement->active() ? 'Em vigor desde '.PlatformTime::dateTime($billing->enforcement_starts_at) : 'Desligada', $enforcement->active() ? 'configured' : 'disabled', $enforcement->active() ? null : 'Uso liberado, sem cobrança.'),
                     ],
                 ],
@@ -94,6 +88,23 @@ class GlobalSettingsController extends Controller
     private function item(string $label, string $value, string $state, ?string $note = null): array
     {
         return ['label' => $label, 'value' => $value, 'state' => $state, 'note' => $note];
+    }
+
+    /**
+     * @return array{label: string, value: string, state: string, note: string|null}
+     */
+    private function planItem(Plan $plan, PlanCatalog $catalog): array
+    {
+        $cycles = array_column($catalog->offer($plan)['cycles'], 'label');
+        $users = $plan->included_users === null ? 'sem limite de usuários' : "{$plan->included_users} usuário(s)";
+        $credits = $plan->ai_monthly_credits === null ? 'franquia de IA não definida' : "{$plan->ai_monthly_credits} créditos de IA por mês";
+
+        return $this->item(
+            "Plano {$plan->name}",
+            $cycles === [] ? 'Nenhum ciclo com valor' : implode(', ', $cycles),
+            $cycles === [] ? 'unavailable' : 'configured',
+            ($plan->pricesApproved() ? 'Valores aprovados' : 'Valores provisórios, não aprovados').". {$plan->trial_days} dias de teste, {$users}, {$credits}.",
+        );
     }
 
     /**

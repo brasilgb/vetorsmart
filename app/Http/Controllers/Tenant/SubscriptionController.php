@@ -8,12 +8,14 @@ use App\Enums\ChargeStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Tenant\ChangePlanRequest;
 use App\Http\Requests\Tenant\ContractSubscriptionRequest;
 use App\Models\AiCreditEntry;
 use App\Models\AiCreditPackage;
 use App\Models\AiCreditPurchase;
 use App\Models\BillingCharge;
 use App\Models\BillingSetting;
+use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Services\Billing\AiCreditPurchaseService;
@@ -21,6 +23,7 @@ use App\Services\Billing\AiCreditService;
 use App\Services\Billing\BillingEnforcement;
 use App\Services\Billing\ChargeService;
 use App\Services\Billing\PlanCatalog;
+use App\Services\Billing\PlanChangeService;
 use App\Services\Billing\SeatService;
 use App\Services\Billing\SubscriptionService;
 use App\Services\Tenancy\TenantContext;
@@ -44,12 +47,13 @@ class SubscriptionController extends Controller
         $tenant = $context->requireTenant();
         Gate::authorize('viewBilling', $tenant);
 
-        $subscription = Subscription::query()->forTenant($tenant)->with('plan')->first();
-        $charges = $subscription === null ? null : BillingCharge::query()->forTenant($tenant)->latest('id')->paginate(12);
+        $subscription = Subscription::query()->forTenant($tenant)->with(['plan', 'scheduledPlan'])->first();
+        $charges = $subscription === null ? null : BillingCharge::query()->forTenant($tenant)->with('plan')->latest('id')->paginate(12);
 
         return Inertia::render('tenant/subscription/index', [
             'subscription' => $subscription === null ? null : $this->summary($tenant, $subscription),
-            'offer' => $subscription === null ? null : $this->presentOffer($catalog->offer($subscription->plan)),
+            'offer' => $subscription === null ? null : $this->presentOffer($catalog->offer($subscription->billingPlan())),
+            'plans' => $subscription === null ? [] : array_map($this->presentOffer(...), $catalog->offers()),
             'charges' => $charges?->through(fn (BillingCharge $charge): array => [
                 'id' => $charge->id,
                 'period' => $charge->period_start->format('d/m/Y').' a '.$charge->period_end->format('d/m/Y'),
@@ -119,6 +123,24 @@ class SubscriptionController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $subscription->scheduled_interval !== null
             ? 'Troca de ciclo agendada para o próximo período.'
             : 'Ciclo atualizado.']);
+
+        return to_route('tenant.subscription.show');
+    }
+
+    /**
+     * Change the plan (see PlanChangeService for when it applies).
+     */
+    public function plan(ChangePlanRequest $request, TenantContext $context, PlanChangeService $plans): RedirectResponse
+    {
+        $tenant = $context->requireTenant();
+        Gate::authorize('manageBilling', $tenant);
+
+        $target = Plan::query()->where('code', $request->string('plan_code')->value())->firstOrFail();
+        $subscription = $plans->change(Subscription::query()->forTenant($tenant)->firstOrFail(), $target, $this->actor($request));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $subscription->scheduledPlan !== null
+            ? "Troca para o plano {$target->name} incluída na próxima cobrança. Ela vale depois do pagamento."
+            : "Sua empresa está no plano {$target->name}."]);
 
         return to_route('tenant.subscription.show');
     }
@@ -196,6 +218,9 @@ class SubscriptionController extends Controller
 
         return [
             'plan' => $subscription->plan->name,
+            'plan_code' => $subscription->plan->code,
+            'next_plan' => $subscription->scheduledPlan?->name,
+            'next_plan_code' => $subscription->billingPlan()->code,
             'plan_description' => $subscription->plan->description,
             'status' => $subscription->status->value,
             'status_label' => $subscription->status->label(),
@@ -243,6 +268,8 @@ class SubscriptionController extends Controller
             },
             'seat_limit' => $subscription->plan->included_users === null ? null : $subscription->plan->included_users + $subscription->extra_seats,
             'extra_user_price' => ($price = $subscription->extra_user_price_cents ?? $subscription->plan->extra_user_price_cents) === null ? null : $this->money($price),
+            'plan_change_waits' => $subscription->planChangeWaits(),
+            'allows_extra_users' => $subscription->billingPlan()->allowsExtraUsers(),
             'can_contract' => $quote !== null,
             'can_cancel' => in_array($subscription->status, [SubscriptionStatus::Trialing, SubscriptionStatus::Active], true) && ! $subscription->cancel_at_period_end,
         ];
@@ -330,7 +357,7 @@ class SubscriptionController extends Controller
             return [];
         }
 
-        $lines = ['Plano '.$charge->billing_interval->label().': '.$this->money($charge->base_amount_cents)];
+        $lines = ['Plano '.($charge->plan === null ? '' : $charge->plan->name.' ').$charge->billing_interval->label().': '.$this->money($charge->base_amount_cents)];
 
         if ($charge->discount_cents > 0) {
             $lines[] = 'Desconto: −'.$this->money($charge->discount_cents);

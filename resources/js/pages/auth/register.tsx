@@ -16,9 +16,19 @@ type Segment = {
     name: string;
 };
 
+type Plan = {
+    code: string;
+    name: string;
+    included_users: number | null;
+    price: string | null;
+    trial_days: number;
+};
+
 type Props = {
     passwordRules: string;
     segments: Segment[];
+    plans: Plan[];
+    selectedPlan: string;
 };
 
 const fieldClass = 'h-10 border-input';
@@ -27,7 +37,7 @@ const fieldClass = 'h-10 border-input';
  * Company and owner in one screen. Only what the account needs is requested: no
  * document, address, phone or payment data. Those can be completed later.
  */
-export default function Register({ passwordRules, segments }: Props) {
+export default function Register({ passwordRules, segments, plans, selectedPlan }: Props) {
     return (
         <AuthShell subtitle="Crie sua empresa em poucos segundos.">
             <Head title="Criar minha empresa" />
@@ -85,6 +95,27 @@ export default function Register({ passwordRules, segments }: Props) {
                             </select>
                             <InputError message={errors.segment_id} />
                         </div>
+
+                        <fieldset className="grid gap-1.5">
+                            <legend className="mb-1.5 text-sm font-medium text-vs-text">Plano para testar</legend>
+                            <div className="grid grid-cols-2 gap-3">
+                                {plans.map((plan) => (
+                                    <label
+                                        key={plan.code}
+                                        className="flex cursor-pointer flex-col rounded-md border border-input bg-white p-3 text-sm focus-within:ring-[3px] focus-within:ring-vs-blue/30 has-checked:border-vs-blue has-checked:bg-vs-blue/5"
+                                    >
+                                        <span className="flex items-center gap-2 font-medium text-vs-text">
+                                            <input type="radio" name="plan_code" value={plan.code} defaultChecked={plan.code === selectedPlan} className="accent-vs-blue" />
+                                            {plan.name}
+                                        </span>
+                                        <span className="mt-1 text-vs-muted">{plan.included_users === 1 ? '1 usuário' : `${plan.included_users} usuários`}</span>
+                                        {plan.price && <span className="text-vs-muted">{plan.price}/mês</span>}
+                                    </label>
+                                ))}
+                            </div>
+                            <p className="text-xs text-vs-muted">{plans[0]?.trial_days} dias grátis, sem cartão. Você pode trocar de plano durante o teste.</p>
+                            <InputError message={errors.plan_code} />
+                        </fieldset>
 
                         <div className="grid gap-1.5">
                             <Label htmlFor="name" className="text-vs-text">

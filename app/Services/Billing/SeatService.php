@@ -31,6 +31,9 @@ use Illuminate\Validation\ValidationException;
  * - with a payment pending, a suspension or a cancellation no change is accepted;
  * - asking again for the seats already scheduled changes nothing (idempotent).
  *
+ * Only a plan with a price per additional user accepts additional seats. A plan change that waits for the next period
+ * (see PlanChangeService) is respected the same way: activations have to fit both the current and the next plan.
+ *
  * A company without subscription, or a plan without included users, has no limit.
  */
 class SeatService
@@ -45,15 +48,19 @@ class SeatService
      */
     public function limit(Tenant $tenant): ?int
     {
-        $subscription = Subscription::query()->forTenant($tenant)->with('plan')->first();
+        $subscription = Subscription::query()->forTenant($tenant)->with(['plan', 'scheduledPlan'])->first();
 
         if ($subscription === null || $subscription->plan->included_users === null) {
             return null;
         }
 
-        $extra = $subscription->scheduled_extra_seats === null ? $subscription->extra_seats : min($subscription->extra_seats, $subscription->scheduled_extra_seats);
+        $scheduled = $subscription->scheduled_extra_seats ?? $subscription->extra_seats;
+        $next = $subscription->billingPlan();
 
-        return $subscription->plan->included_users + $extra;
+        return min(
+            $subscription->plan->included_users + $subscription->extra_seats,
+            $next->included_users === null ? PHP_INT_MAX : $next->included_users + $scheduled,
+        );
     }
 
     public function activeUsers(Tenant $tenant): int
@@ -71,6 +78,10 @@ class SeatService
         $limit = $this->limit($tenant);
 
         if ($limit !== null && $this->activeUsers($tenant) >= $limit) {
+            if ($limit === 1) {
+                throw ValidationException::withMessages(['seats' => ['O plano Profissional é para um usuário. Para incluir mais pessoas, mude para o plano Equipe em Minha Assinatura.']]);
+            }
+
             throw ValidationException::withMessages(['seats' => ["Todas as {$limit} vagas de usuário estão em uso. Desative um usuário ou contrate vagas adicionais em Minha Assinatura."]]);
         }
     }
@@ -86,11 +97,16 @@ class SeatService
 
         return DB::transaction(function () use ($subscription, $target, $actor): Subscription {
             Tenant::query()->whereKey($subscription->tenant_id)->lockForUpdate()->first();
-            $subscription = Subscription::query()->with(['plan', 'tenant'])->whereKey($subscription->getKey())->lockForUpdate()->firstOrFail();
-            $included = $subscription->plan->included_users;
+            $subscription = Subscription::query()->with(['plan', 'scheduledPlan', 'tenant'])->whereKey($subscription->getKey())->lockForUpdate()->firstOrFail();
+            $plan = $subscription->billingPlan();
+            $included = $plan->included_users;
 
             if ($included === null) {
                 throw ValidationException::withMessages(['extra_seats' => ['O plano não limita usuários: não há vagas adicionais a contratar.']]);
+            }
+
+            if ($target > 0 && ! $plan->allowsExtraUsers()) {
+                throw ValidationException::withMessages(['extra_seats' => ["O plano {$plan->name} não aceita usuários adicionais. Mude para o plano Equipe para incluir mais pessoas."]]);
             }
 
             if (! in_array($subscription->status, [SubscriptionStatus::Trialing, SubscriptionStatus::Active], true)) {

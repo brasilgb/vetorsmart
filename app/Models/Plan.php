@@ -4,11 +4,13 @@ namespace App\Models;
 
 use App\Enums\BillingInterval;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * The commercial plan. Amounts are in cents. Each billing cycle has its own total price (price_cents is the monthly
+ * A commercial plan. Two are offered: Profissional, for one user, and Equipe, with users included and additional ones at
+ * a monthly price each. A plan no longer offered (active = false) keeps only the contracts it already has. Amounts are in cents. Each billing cycle has its own total price (price_cents is the monthly
  * one). A cycle without price cannot be contracted. While prices_approved_at is empty the prices are provisional and
  * no charge is issued in the production environment.
  *
@@ -31,11 +33,44 @@ use Illuminate\Support\Carbon;
 #[Fillable(['name', 'description', 'price_cents', 'semiannual_price_cents', 'annual_price_cents', 'trial_days', 'included_users', 'extra_user_price_cents', 'ai_monthly_credits', 'promotional_discount_percent', 'promotional_until', 'active'])]
 class Plan extends Model
 {
-    public const string MAIN = 'principal';
+    public const string PROFESSIONAL = 'profissional';
 
-    public static function main(): self
+    public const string TEAM = 'equipe';
+
+    public static function professional(): self
     {
-        return self::query()->where('code', self::MAIN)->firstOrFail();
+        return self::query()->where('code', self::PROFESSIONAL)->firstOrFail();
+    }
+
+    public static function team(): self
+    {
+        return self::query()->where('code', self::TEAM)->firstOrFail();
+    }
+
+    /**
+     * The plans open to new contracts, from the smallest to the largest.
+     *
+     * @return Collection<int, self>
+     */
+    public static function offered(): Collection
+    {
+        return self::query()->where('active', true)->orderByRaw('included_users is null')->orderBy('included_users')->get();
+    }
+
+    /**
+     * The smallest plan for a number of active users.
+     */
+    public static function fitting(int $activeUsers): self
+    {
+        return $activeUsers <= 1 ? self::professional() : self::team();
+    }
+
+    /**
+     * Whether users beyond the included ones can be contracted.
+     */
+    public function allowsExtraUsers(): bool
+    {
+        return $this->included_users !== null && $this->extra_user_price_cents !== null;
     }
 
     public function isPriced(): bool

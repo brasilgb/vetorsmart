@@ -7,8 +7,10 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Enums\UserStatus;
 use App\Http\Responses\LoginResponse;
 use App\Http\Responses\PasswordConfirmedResponse;
+use App\Models\Plan;
 use App\Models\Segment;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -94,12 +96,21 @@ class FortifyServiceProvider extends ServiceProvider
             'status' => $request->session()->get('status'),
         ]));
 
-        Fortify::registerView(fn () => Inertia::render('auth/register', [
+        Fortify::registerView(fn (Request $request) => Inertia::render('auth/register', [
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
             'segments' => Segment::query()
                 ->where('active', true)
                 ->orderBy('name')
                 ->get(['id', 'name']),
+            'plans' => Plan::offered()->map(fn (Plan $plan): array => [
+                'code' => $plan->code,
+                'name' => $plan->name,
+                'included_users' => $plan->included_users,
+                'price' => $plan->price_cents === null ? null : Money::format($plan->price_cents),
+                'trial_days' => $plan->trial_days,
+            ])->values(),
+            // The plan chosen on the sales page. An unknown code falls back to the smallest plan.
+            'selectedPlan' => $request->query('plano') === Plan::TEAM ? Plan::TEAM : Plan::PROFESSIONAL,
         ]));
 
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/confirm-password'));

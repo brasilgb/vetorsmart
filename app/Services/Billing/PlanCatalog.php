@@ -6,9 +6,9 @@ use App\Enums\BillingInterval;
 use App\Models\Plan;
 
 /**
- * The public offer of the plan: the three cycles with total, monthly equivalent and savings against the monthly
+ * The public offer of the plans: for each, the three cycles with total, monthly equivalent and savings against the monthly
  * cycle, the users and AI credits included and the services actually available in the panel. Used by Minha
- * Assinatura and kept ready for the future landing page, so prices are presented in one place only.
+ * Assinatura and by the landing page, so prices are presented in one place only.
  */
 class PlanCatalog
 {
@@ -29,11 +29,20 @@ class PlanCatalog
     ];
 
     /**
-     * @return array{name: string, description: string|null, trial_days: int, included_users: int|null, extra_user_price_cents: int|null, ai_monthly_credits: int|null, promotion_percent: int, promotion_until: string|null, prices_approved: bool, cycles: list<array{interval: string, label: string, months: int, total_cents: int, monthly_equivalent_cents: int, savings_percent: int}>, benefits: list<string>}
+     * The offers of the plans open to new contracts.
+     *
+     * @return list<array<string, mixed>>
      */
-    public function offer(?Plan $plan = null): array
+    public function offers(): array
     {
-        $plan ??= Plan::main();
+        return array_values(Plan::offered()->map(fn (Plan $plan): array => $this->offer($plan))->all());
+    }
+
+    /**
+     * @return array{code: string, name: string, description: string|null, trial_days: int, included_users: int|null, extra_user_price_cents: int|null, ai_monthly_credits: int|null, promotion_percent: int, promotion_until: string|null, prices_approved: bool, cycles: list<array{interval: string, label: string, months: int, total_cents: int, monthly_equivalent_cents: int, savings_percent: int}>, benefits: list<string>}
+     */
+    public function offer(Plan $plan): array
+    {
         $monthly = $plan->priceFor(BillingInterval::Monthly);
         $cycles = [];
 
@@ -57,6 +66,7 @@ class PlanCatalog
         }
 
         return [
+            'code' => $plan->code,
             'name' => $plan->name,
             'description' => $plan->description,
             'trial_days' => $plan->trial_days,

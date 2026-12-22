@@ -28,7 +28,7 @@ use Inertia\Testing\AssertableInertia;
 beforeEach(function () {
     enableBillingEnforcement();
     Notification::fake();
-    Plan::main()->forceFill(['price_cents' => 14990])->save();
+    Plan::professional()->forceFill(['price_cents' => 14990])->save();
 
     BillingSetting::current()->forceFill([
         'efi_pix_client_id' => 'client-id-teste',
@@ -105,7 +105,7 @@ test('asking again for the charge of the same period returns the same charge and
 });
 
 test('contracting is closed while the plan has no approved price', function () {
-    Plan::main()->forceFill(['price_cents' => null])->save();
+    Plan::professional()->forceFill(['price_cents' => null])->save();
     Http::fake();
 
     $this->actingAs($this->owner)->post('/assinatura/contratar', ['method' => 'pix'])->assertSessionHasErrors('plan');
@@ -305,7 +305,7 @@ test('company users cannot reach the RootAdmin billing actions', function () {
 
     $this->actingAs($this->owner)->get('/rootadmin/assinaturas')->assertForbidden();
     $this->actingAs($this->owner)->post("/rootadmin/cobrancas/{$charge->id}/baixa-manual", ['reason' => 'Tentativa indevida'])->assertForbidden();
-    $this->actingAs($this->owner)->patch('/rootadmin/financeiro/plano', ['name' => 'X', 'trial_days' => 1, 'promotional_discount_percent' => 0])->assertForbidden();
+    $this->actingAs($this->owner)->patch('/rootadmin/financeiro/planos/profissional', ['name' => 'X', 'trial_days' => 1, 'promotional_discount_percent' => 0])->assertForbidden();
 
     expect($charge->fresh()->status)->toBe(ChargeStatus::Waiting);
 });

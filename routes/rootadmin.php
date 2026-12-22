@@ -68,7 +68,7 @@ Route::prefix('rootadmin')
         Route::post('cobrancas/{charge}/sincronizar', [SubscriptionController::class, 'sync'])->middleware('throttle:20,1')->name('charges.sync');
 
         Route::get('financeiro/configuracoes', [BillingSettingsController::class, 'edit'])->name('billing.edit');
-        Route::patch('financeiro/plano', [BillingSettingsController::class, 'updatePlan'])->name('billing.plan');
+        Route::patch('financeiro/planos/{plan:code}', [BillingSettingsController::class, 'updatePlan'])->name('billing.plan');
         Route::patch('financeiro/efi', [BillingSettingsController::class, 'updateSettings'])->name('billing.settings');
         Route::post('financeiro/efi/testar', [BillingSettingsController::class, 'test'])->middleware('throttle:6,1')->name('billing.test');
         Route::post('financeiro/pacotes-ia', [BillingSettingsController::class, 'storePackage'])->name('billing.packages.store');

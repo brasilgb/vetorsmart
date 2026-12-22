@@ -73,7 +73,7 @@ beforeEach(function () {
     Http::swap(new HttpFactory);
     Http::fake(['*' => fn (HttpRequest $request) => Http::response(['access_token' => 't', 'txid' => basename((string) parse_url($request->url(), PHP_URL_PATH)), 'status' => 'CONCLUIDA', 'pixCopiaECola' => 'x', 'pix' => [['valor' => '99.00']]])]);
 
-    $this->plan = Plan::main();
+    $this->plan = Plan::professional();
     $this->originalPrice = $this->plan->price_cents;
     $this->plan->forceFill(['price_cents' => 9900])->save();
     DB::table('billing_settings')->update([

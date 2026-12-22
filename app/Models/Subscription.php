@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $tenant_id
  * @property int $plan_id
+ * @property int|null $scheduled_plan_id
  * @property SubscriptionStatus $status
  * @property PaymentMethod|null $payment_method
  * @property BillingInterval $billing_interval
@@ -36,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property bool $cancel_at_period_end
  * @property Carbon|null $cancelled_at
  * @property Plan $plan
+ * @property Plan|null $scheduledPlan
  * @property Tenant $tenant
  */
 class Subscription extends Model
@@ -58,6 +60,32 @@ class Subscription extends Model
     }
 
     /**
+     * The plan of the next period, when a change waits for it.
+     *
+     * @return BelongsTo<Plan, $this>
+     */
+    public function scheduledPlan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'scheduled_plan_id');
+    }
+
+    /**
+     * Whether a new plan has to wait for the next charge: a period was already paid and the company did not cancel.
+     */
+    public function planChangeWaits(): bool
+    {
+        return $this->current_period_end !== null && $this->status !== SubscriptionStatus::Cancelled;
+    }
+
+    /**
+     * The plan the next charge is for.
+     */
+    public function billingPlan(): Plan
+    {
+        return $this->scheduledPlan ?? $this->plan;
+    }
+
+    /**
      * @return HasMany<BillingCharge, $this>
      */
     public function charges(): HasMany
@@ -77,14 +105,17 @@ class Subscription extends Model
      * Amount of the next period of a cycle: the contracted price (frozen at contracting; while empty, the plan's current
      * price for the cycle), less the discount while it lasts, plus the additional seats contracted for that period (a
      * scheduled reduction counts), each at the contracted monthly extra-user price times the months of the cycle.
-     * Registered users do not change the amount. Null when the cycle has no price.
+     * Registered users do not change the amount. With a plan change scheduled, the amount is the one of the new plan, at
+     * its current prices. Null when the cycle has no price.
      *
      * @return array{interval: BillingInterval, months: int, base_cents: int, discount_cents: int, active_users: int, included_users: int|null, extra_users: int, extra_user_price_cents: int, extra_users_cents: int, total_cents: int}|null
      */
     public function quote(?BillingInterval $interval = null): ?array
     {
         $interval ??= $this->billing_interval;
-        $base = $interval === $this->billing_interval && $this->price_cents !== null ? $this->price_cents : $this->plan->priceFor($interval);
+        $plan = $this->billingPlan();
+        $changesPlan = $plan->isNot($this->plan);
+        $base = ! $changesPlan && $interval === $this->billing_interval && $this->price_cents !== null ? $this->price_cents : $plan->priceFor($interval);
 
         if ($base === null || $base <= 0) {
             return null;
@@ -94,9 +125,9 @@ class Subscription extends Model
         $discount = $discountActive ? (int) round($base * $this->discount_percent / 100) : 0;
 
         $activeUsers = TenantUser::query()->where('tenant_id', $this->tenant_id)->where('status', MembershipStatus::Active->value)->count();
-        $included = $this->plan->included_users;
-        $extraUsers = $included === null ? 0 : ($this->scheduled_extra_seats ?? $this->extra_seats);
-        $extraPrice = $this->extra_user_price_cents ?? $this->plan->extra_user_price_cents ?? 0;
+        $included = $plan->included_users;
+        $extraUsers = ! $plan->allowsExtraUsers() ? 0 : ($this->scheduled_extra_seats ?? $this->extra_seats);
+        $extraPrice = ($changesPlan ? null : $this->extra_user_price_cents) ?? $plan->extra_user_price_cents ?? 0;
         $extraAmount = $extraUsers * $extraPrice * $interval->months();
 
         return [

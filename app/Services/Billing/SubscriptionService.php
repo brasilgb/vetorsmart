@@ -5,6 +5,7 @@ namespace App\Services\Billing;
 use App\Enums\BillingInterval;
 use App\Enums\BillingSource;
 use App\Enums\ChargeStatus;
+use App\Enums\MembershipStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\SubscriptionStatus;
 use App\Models\BillingCharge;
@@ -13,6 +14,7 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionEvent;
 use App\Models\Tenant;
+use App\Models\TenantUser;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\OperationalNotifier;
@@ -33,11 +35,12 @@ class SubscriptionService
     ) {}
 
     /**
-     * Start the trial of a company. A company that already has a subscription keeps it (idempotent).
+     * Start the trial of a company, in the given plan or in the smallest one that fits its active users. A company that
+     * already has a subscription keeps it (idempotent).
      */
-    public function startTrial(Tenant $tenant, BillingSource $source, ?User $actor = null): Subscription
+    public function startTrial(Tenant $tenant, BillingSource $source, ?User $actor = null, ?Plan $plan = null): Subscription
     {
-        return DB::transaction(function () use ($tenant, $source, $actor): Subscription {
+        return DB::transaction(function () use ($tenant, $source, $actor, $plan): Subscription {
             Tenant::query()->whereKey($tenant->getKey())->lockForUpdate()->first();
 
             $existing = Subscription::query()->forTenant($tenant)->first();
@@ -46,7 +49,7 @@ class SubscriptionService
                 return $existing;
             }
 
-            $plan = Plan::main();
+            $plan ??= Plan::fitting(TenantUser::query()->where('tenant_id', $tenant->getKey())->where('status', MembershipStatus::Active->value)->count());
             $subscription = new Subscription;
             $subscription->forceFill([
                 'tenant_id' => $tenant->getKey(),
@@ -55,7 +58,7 @@ class SubscriptionService
                 'trial_ends_at' => now()->addDays($plan->trial_days),
             ])->save();
 
-            $this->record($subscription, 'trial_started', null, SubscriptionStatus::Trialing, $source, $actor, "Teste de {$plan->trial_days} dias.");
+            $this->record($subscription, 'trial_started', null, SubscriptionStatus::Trialing, $source, $actor, "Plano {$plan->name}: teste de {$plan->trial_days} dias.");
 
             return $subscription;
         });
@@ -121,6 +124,16 @@ class SubscriptionService
                 ]
                 : [];
 
+            // The same holds for the plan: the one billed starts with the payment, at the price that was charged.
+            if ($extends && $charge->plan_id !== null && $charge->plan_id !== $subscription->plan_id) {
+                $changes += [
+                    'plan_id' => $charge->plan_id,
+                    'scheduled_plan_id' => null,
+                    'price_cents' => $charge->base_amount_cents,
+                    'extra_user_price_cents' => Plan::query()->whereKey($charge->plan_id)->value('extra_user_price_cents'),
+                ];
+            }
+
             $stillCovered = ($extends ? $end : $currentEnd)->isFuture();
 
             if ($subscription->status === SubscriptionStatus::Active || ! $stillCovered) {
@@ -167,7 +180,7 @@ class SubscriptionService
         return DB::transaction(function () use ($subscription, $interval, $actor): Subscription {
             $subscription = $this->locked($subscription);
 
-            if ($subscription->plan->priceFor($interval) === null) {
+            if ($subscription->billingPlan()->priceFor($interval) === null) {
                 throw ValidationException::withMessages(['interval' => ["O ciclo {$interval->label()} ainda não tem valor definido."]]);
             }
 
@@ -221,7 +234,8 @@ class SubscriptionService
             $subscription->forceFill($changes);
         }
 
-        if ($subscription->price_cents === null && ($price = $plan->priceFor($subscription->billing_interval)) !== null) {
+        // A scheduled plan is charged at its own price, which is frozen when that charge is paid (periodPaid).
+        if ($subscription->scheduled_plan_id === null && $subscription->price_cents === null && ($price = $plan->priceFor($subscription->billing_interval)) !== null) {
             $changes['price_cents'] = $price;
             $notes[] = 'Valor '.$subscription->billing_interval->label().' congelado: '.$this->money($price).'.';
 
@@ -231,7 +245,7 @@ class SubscriptionService
             }
         }
 
-        if ($subscription->extra_user_price_cents === null && $plan->extra_user_price_cents !== null) {
+        if ($subscription->scheduled_plan_id === null && $subscription->extra_user_price_cents === null && $plan->extra_user_price_cents !== null) {
             $changes['extra_user_price_cents'] = $plan->extra_user_price_cents;
         }
 
