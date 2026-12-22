@@ -130,6 +130,7 @@ class TeamController extends Controller
             ['value' => TenantRole::Owner->value, 'label' => 'Proprietário'],
             ['value' => TenantRole::Admin->value, 'label' => 'Administrador'],
             ['value' => TenantRole::Operator->value, 'label' => 'Operador'],
+            ['value' => TenantRole::Field->value, 'label' => 'Profissional de campo'],
         ];
 
         return array_values(array_filter($roles, fn (array $role): bool => Gate::forUser($this->actor(request()))->allows('assignRole', [$tenant, TenantRole::from($role['value'])])));

@@ -106,6 +106,7 @@ Route::middleware(['auth'])->group(function () {
 
 require __DIR__.'/settings.php';
 require __DIR__.'/tenant.php';
+require __DIR__.'/field.php';
 require __DIR__.'/rootadmin.php';
 
 /*

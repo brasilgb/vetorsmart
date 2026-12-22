@@ -2,18 +2,22 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Enums\MembershipStatus;
+use App\Enums\TenantRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Professionals\StoreProfessionalRequest;
 use App\Http\Requests\Api\V1\Professionals\UpdateProfessionalRequest;
 use App\Models\Professional;
 use App\Models\ProfessionalAvailability;
 use App\Models\Service;
+use App\Models\TenantUser;
 use App\Services\ProfessionalAvailabilityService;
 use App\Services\ProfessionalRecordService;
 use App\Services\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -65,6 +69,7 @@ class ProfessionalController extends Controller
 
         return Inertia::render('tenant/professionals/form', [
             'professional' => null,
+            'access' => null,
             'services' => $this->activeServices($context),
         ]);
     }
@@ -116,6 +121,7 @@ class ProfessionalController extends Controller
                     ->all(),
             ],
             'services' => $this->activeServices($context),
+            'access' => $this->access($context, $record),
         ]);
     }
 
@@ -169,6 +175,37 @@ class ProfessionalController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Profissional reativado.']);
 
         return to_route('tenant.professionals.index');
+    }
+
+    /**
+     * Who signs in to the field app as this professional, and the active users who could be linked. Null for someone
+     * who may not manage logins.
+     *
+     * @return array{url: string, user: array{name: string, email: string}|null, candidates: list<array{id: int, name: string}>}|null
+     */
+    private function access(TenantContext $context, Professional $professional): ?array
+    {
+        $tenant = $context->requireTenant();
+
+        if (Gate::denies('assignRole', [$tenant, TenantRole::Field])) {
+            return null;
+        }
+
+        $linked = Professional::query()->forTenant($tenant)->whereNotNull('user_id')->pluck('user_id');
+
+        return [
+            'url' => route('field.show'),
+            'user' => $professional->user === null ? null : ['name' => $professional->user->name, 'email' => $professional->user->email],
+            'candidates' => array_values(TenantUser::query()
+                ->forTenant($tenant)
+                ->where('status', MembershipStatus::Active->value)
+                ->whereNotIn('user_id', $linked)
+                ->with('user:id,name')
+                ->get()
+                ->map(fn (TenantUser $member): array => ['id' => $member->user_id, 'name' => (string) $member->user?->name])
+                ->sortBy('name')
+                ->all()),
+        ];
     }
 
     /**

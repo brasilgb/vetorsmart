@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\TenantRole;
 use App\Models\User;
 use App\Services\Tenancy\TenantContext;
 use App\Services\Tenancy\TenantResolver;
@@ -44,6 +45,10 @@ class ResolveTenant
 
         $request->session()->put('current_tenant_id', $membership->tenant_id);
 
+        if ($membership->role === TenantRole::Field && ! $request->routeIs('field.*')) {
+            return $this->sendToFieldApp($request);
+        }
+
         $this->context->set($membership);
 
         try {
@@ -51,6 +56,20 @@ class ResolveTenant
         } finally {
             $this->context->forget();
         }
+    }
+
+    /**
+     * A field professional reaches only the field app. The refusal lives here, on every company route, so a new panel
+     * screen is closed to them without having to remember it.
+     */
+    private function sendToFieldApp(Request $request): Response
+    {
+        if (! $request->isMethod('GET') || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
+            abort(403, 'Seu acesso é somente ao aplicativo de campo.');
+        }
+
+        // The field app is not an Inertia page: an Inertia visit becomes a full page load.
+        return $request->header('X-Inertia') ? Inertia::location(route('field.show')) : redirect()->route('field.show');
     }
 
     /**

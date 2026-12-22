@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\TenantNotification;
 use App\Models\TenantUser;
 use App\Models\User;
+use App\Services\Field\FieldAccess;
 use App\Services\Tenancy\TenantContext;
 use App\Services\Tenancy\TenantResolver;
 use Illuminate\Database\Eloquent\Collection;
@@ -54,6 +55,7 @@ class HandleInertiaRequests extends Middleware
             'tenant' => fn () => $this->activeTenant($request),
             'tenants' => fn () => $this->switchableTenants($request),
             'unreadNotifications' => fn () => $this->unreadNotifications($request),
+            'fieldApp' => fn () => $this->opensFieldApp($request),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }
@@ -119,6 +121,17 @@ class HandleInertiaRequests extends Middleware
         }
 
         return TenantNotification::query()->ownedBy($tenant['id'], $user)->whereNull('read_at')->count();
+    }
+
+    /**
+     * Whether the signed-in person is a professional of the active company, for the "Meu dia" entry of the menu.
+     */
+    private function opensFieldApp(Request $request): bool
+    {
+        $user = $request->user();
+        $tenant = $this->activeTenant($request);
+
+        return $user instanceof User && $tenant !== null && app(FieldAccess::class)->professionalFor($tenant['id'], $user) !== null;
     }
 
     /**

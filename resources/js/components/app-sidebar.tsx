@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Bell, Bot, Briefcase, Building2, CalendarDays, ClipboardList, Contact, CreditCard, Globe, KeyRound, LayoutDashboard, LayoutGrid, LifeBuoy, MessageSquare, ScrollText, Settings, Tag, TrendingUp, UsersRound } from 'lucide-react';
+import { Bell, Bot, Briefcase, Building2, CalendarDays, ClipboardList, Contact, CreditCard, Globe, KeyRound, LayoutDashboard, LayoutGrid, LifeBuoy, MessageSquare, ScrollText, Settings, Smartphone, Tag, TrendingUp, UsersRound } from 'lucide-react';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import {
@@ -16,6 +16,7 @@ import { dashboard as rootadminDashboard } from '@/routes/rootadmin';
 import { index as tenantsIndex } from '@/routes/rootadmin/tenants';
 import { index as segmentsIndex } from '@/routes/rootadmin/segments';
 import { index as usersIndex } from '@/routes/rootadmin/users';
+import { show as fieldApp } from '@/routes/field';
 import { index as tenantCustomers } from '@/routes/tenant/customers';
 import { index as tenantRequests } from '@/routes/tenant/requests';
 import { index as tenantAssistant } from '@/routes/tenant/assistant';
@@ -77,6 +78,9 @@ const tenantNavGroups: NavGroup[] = [
     },
 ];
 
+/** The field app, for whoever is linked to a professional. */
+const fieldNavItem: NavItem = { title: 'Meu dia', href: fieldApp(), icon: Smartphone };
+
 /**
  * The platform console has its own menu, grouped by responsibility. Areas without a screen yet are
  * listed as disabled, so they do not look operational.
@@ -99,12 +103,15 @@ const rootadminNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
-    const { auth, tenant } = usePage().props;
+    const { auth, tenant, fieldApp: opensFieldApp } = usePage().props;
     const isRootAdmin = Boolean(auth.user.is_root_admin);
     const canManageTeam = tenant?.role === 'owner' || tenant?.role === 'admin';
     const groups: NavGroup[] = isRootAdmin
         ? [{ label: 'Plataforma', items: rootadminNavItems }]
-        : tenantNavGroups
+        : tenant?.role === 'field'
+          ? // Field professionals only see their account pages here: their work is in the field app.
+            [{ label: 'Campo', items: [fieldNavItem] }]
+          : [...(opensFieldApp ? [{ label: 'Campo', items: [fieldNavItem] }] : []), ...tenantNavGroups]
               .map((group) => ({ ...group, items: group.items.filter((item) => !item.managersOnly || canManageTeam) }))
               .filter((group) => group.items.length > 0);
 

@@ -16,6 +16,7 @@ declare module '@inertiajs/core' {
             tenant: TenantSummary | null;
             tenants: TenantSummary[];
             unreadNotifications: number;
+            fieldApp: boolean;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

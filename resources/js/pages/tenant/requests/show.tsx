@@ -13,6 +13,7 @@ import { show as customerShow } from '@/routes/tenant/customers';
 import { index as agendaIndex } from '@/routes/tenant/agenda';
 import { TraceabilityRows, type Traceability } from '@/components/vetor-smart/traceability';
 import { ConfirmationBadge, type CustomerConfirmation } from '@/components/vetor-smart/confirmation-badge';
+import { FieldChecks, type FieldCheck } from '@/components/vetor-smart/field-checks';
 import { QuotesCard, type QuoteRow } from '@/components/vetor-smart/quotes-card';
 
 type RequestDetail = Traceability & {
@@ -62,6 +63,7 @@ type Props = {
         kind: 'service' | 'evaluation';
         kind_label: string;
         visit_findings: string | null;
+        field_checks: FieldCheck[];
         can_complete_visit: boolean;
         can_team_confirm: boolean;
         confirmation: CustomerConfirmation;
@@ -81,6 +83,7 @@ type Props = {
 /** Names of history entries that do not change the status. */
 const eventLabels: Record<string, string> = {
     assigned: 'Responsável alterado',
+    field_check: 'Registro de campo',
     quote: 'Proposta',
     realized_amount: 'Valor realizado',
 };
@@ -182,6 +185,7 @@ export default function RequestShow({ request, events, appointments, quotes, can
                                                 />
                                             </div>
                                         )}
+                                        <FieldChecks checks={appointment.field_checks} />
                                         {appointment.visit_findings && (
                                             <p className="whitespace-pre-line rounded-md bg-vs-surface px-3 py-2 text-vs-text">
                                                 <span className="font-medium">O que foi visto: </span>

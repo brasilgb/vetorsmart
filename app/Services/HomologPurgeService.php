@@ -34,6 +34,7 @@ class HomologPurgeService
         'assistant_conversations',
         'assistant_usage',
         'assistant_settings',
+        'field_checks',
         'appointments',
         'service_request_events',
         'service_requests',

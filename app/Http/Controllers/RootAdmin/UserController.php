@@ -31,7 +31,7 @@ class UserController extends Controller
             $query->where('tenant_id', $request->integer('tenant_id'));
         }
 
-        if ($request->filled('role') && in_array($request->string('role')->value(), ['owner', 'admin', 'operator'], true)) {
+        if ($request->filled('role') && in_array($request->string('role')->value(), ['owner', 'admin', 'operator', 'field'], true)) {
             $query->where('role', $request->string('role')->value());
         }
 

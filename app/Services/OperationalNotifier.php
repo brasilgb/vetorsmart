@@ -680,7 +680,8 @@ class OperationalNotifier
         return TenantUser::query()
             ->forTenant($tenant)
             ->where('status', MembershipStatus::Active)
-            ->when($roles !== null, fn ($query) => $query->whereIn('role', array_map(fn (TenantRole $role): string => $role->value, $roles ?? [])))
+            // Field professionals do not see the panel, so the notices of the whole company never reach them.
+            ->whereIn('role', array_map(fn (TenantRole $role): string => $role->value, $roles ?? TenantRole::panel()))
             ->when($actor !== null, fn ($query) => $query->where('user_id', '!=', $actor?->getKey()))
             ->whereHas('user', fn ($query) => $query->where('status', UserStatus::Active))
             ->with('user')

@@ -7,6 +7,7 @@ use App\Enums\MembershipStatus;
 use App\Enums\QuoteStatus;
 use App\Enums\RequestOrigin;
 use App\Enums\RequestStatus;
+use App\Enums\TenantRole;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Operations\AssignServiceRequestRequest;
@@ -17,6 +18,7 @@ use App\Http\Requests\Tenant\Operations\StoreServiceRequestRequest;
 use App\Http\Requests\Tenant\Operations\TriageServiceRequestRequest;
 use App\Models\Appointment;
 use App\Models\Customer;
+use App\Models\FieldCheck;
 use App\Models\Professional;
 use App\Models\Quote;
 use App\Models\Service;
@@ -174,7 +176,7 @@ class ServiceRequestController extends Controller
 
         $this->authorize('view', $record);
 
-        $record->load(['assignee:id,name', 'customer:id,name,phone,whatsapp', 'service:id,name,duration_minutes,requires_evaluation', 'professional:id,name', 'events.user:id,name', 'appointments.professional:id,name', 'quotes', 'municipality', ...ServiceRequest::attendanceRelations($record->tenant_id)]);
+        $record->load(['assignee:id,name', 'customer:id,name,phone,whatsapp', 'service:id,name,duration_minutes,requires_evaluation', 'professional:id,name', 'events.user:id,name', 'appointments.professional:id,name', 'appointments.fieldChecks', 'quotes', 'municipality', ...ServiceRequest::attendanceRelations($record->tenant_id)]);
 
         $tenant = $context->requireTenant();
 
@@ -229,6 +231,15 @@ class ServiceRequestController extends Controller
                     'kind' => $appointment->kind->value,
                     'kind_label' => $appointment->kind->label(),
                     'visit_findings' => $appointment->visit_findings,
+                    'field_checks' => $appointment->fieldChecks->map(fn (FieldCheck $check): array => [
+                        'id' => $check->id,
+                        'label' => $check->type->label(),
+                        'at' => $tenant->toLocal($check->occurred_at)->format('d/m/Y H:i'),
+                        'outcome' => $check->outcome?->label(),
+                        'note' => $check->note,
+                        'conflict' => $check->conflict,
+                        'map_url' => $check->mapUrl(),
+                    ])->values()->all(),
                     'can_complete_visit' => $appointment->isVisit() && $appointment->status->isActive() && $record->status === RequestStatus::Scheduled,
                     'confirmation' => $appointment->customerConfirmation($tenant->confirmationPolicy()),
                     'can_team_confirm' => $appointment->awaitsTeam(),
@@ -477,6 +488,7 @@ class ServiceRequestController extends Controller
         return array_values(TenantUser::query()
             ->forTenant($tenantId)
             ->where('status', MembershipStatus::Active->value)
+            ->where('role', '!=', TenantRole::Field->value)
             ->whereHas('user', fn ($query) => $query->where('status', UserStatus::Active->value))
             ->with('user:id,name')
             ->get()
