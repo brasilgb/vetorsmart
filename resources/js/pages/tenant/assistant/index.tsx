@@ -112,14 +112,14 @@ export default function AssistantIndex({ settings, canManage, publicUrl, pending
                     {item.request_id && <p className="text-xs text-vs-muted">Solicitação #{item.request_id}</p>}
                     <div className="flex flex-wrap gap-2">
                         {item.status === 'awaiting_human' && (
-                            <Button type="button" onClick={() => act(assume.url({ conversation: item.id }))} className="h-8 bg-vs-blue text-white hover:bg-vs-blue-hover">Assumir</Button>
+                            <Button type="button" onClick={() => act(assume.url({ conversation: item.id }))} className="h-10 bg-vs-blue text-white hover:bg-vs-blue-hover">Assumir</Button>
                         )}
                         {item.status === 'human_assumed' && item.handled_by_me && (
-                            <Button type="button" variant="outline" onClick={() => act(returnMethod.url({ conversation: item.id }))} className="h-8">Devolver à IA</Button>
+                            <Button type="button" variant="outline" onClick={() => act(returnMethod.url({ conversation: item.id }))} className="h-10">Devolver à IA</Button>
                         )}
                         {item.status !== 'closed' && (item.handled_by_me || item.status === 'awaiting_human') && (
                             <ConfirmAction
-                                trigger={<Button type="button" variant="outline" className="h-8">Encerrar</Button>}
+                                trigger={<Button type="button" variant="outline" className="h-10">Encerrar</Button>}
                                 title="Encerrar esta conversa?"
                                 description="O visitante deixa de receber respostas nesta conversa. O histórico é mantido."
                                 confirmLabel="Encerrar"
@@ -140,82 +140,25 @@ export default function AssistantIndex({ settings, canManage, publicUrl, pending
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 <PageHeader
                     title="Atendimento IA"
-                    description="Recepcionista virtual do site da empresa e caixa de entrada dos atendentes."
+                    description="Conversas do site que precisam da sua equipe e ajustes da recepcionista virtual."
                 />
 
-                <Card className="space-y-2 border-vs-border/70 p-4 shadow-sm">
-                    <p className="text-sm text-vs-text">
-                        Endereço do atendimento: {publicUrl ? <a className="font-medium text-vs-link hover:underline" href={publicUrl} target="_blank" rel="noreferrer">{publicUrl}</a> : 'disponível depois que o site for publicado em Meu Site.'}
+                <Card className="gap-2 border-vs-border/70 p-4 shadow-sm">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-vs-text">
+                        <span aria-hidden="true" className={`size-2.5 rounded-full ${settings.enabled ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                        {settings.enabled ? 'Recepcionista ativa no site' : 'Recepcionista desligada'}
                     </p>
-                    <p className="text-xs text-vs-muted">O visitante só agenda por horários reais do cadastro. Desativar a recepcionista mantém os contatos da empresa visíveis na página.</p>
-                </Card>
-
-                <Card className="border-vs-border/70 p-4 shadow-sm">
-                    <form onSubmit={submitSettings} className="grid gap-4 md:grid-cols-2">
-                        <div className="md:col-span-2 flex items-center gap-3">
-                            <input id="enabled" type="checkbox" className="size-4 accent-vs-blue" checked={form.data.enabled} disabled={disabled} onChange={(e) => form.setData('enabled', e.target.checked)} />
-                            <label htmlFor="enabled" className="text-sm text-vs-text">Recepcionista virtual ativa no site</label>
-                        </div>
-
-                        <Field id="display_name" label="Nome exibido no atendimento" error={form.errors.display_name}>
-                            <Input id="display_name" value={form.data.display_name} disabled={disabled} onChange={(e) => form.setData('display_name', e.target.value)} className="h-10" />
-                        </Field>
-
-                        <Field id="retention_days" label="Dias de retenção das conversas" error={form.errors.retention_days}>
-                            <select id="retention_days" value={form.data.retention_days} disabled={disabled} onChange={(e) => form.setData('retention_days', Number(e.target.value))} className={selectClass}>
-                                {[7, 30, 90, 180, 365].map((days) => (
-                                    <option key={days} value={days}>{days} dias</option>
-                                ))}
-                            </select>
-                        </Field>
-
-                        <Field id="greeting" label="Saudação inicial" error={form.errors.greeting}>
-                            <textarea id="greeting" rows={2} value={form.data.greeting} disabled={disabled} onChange={(e) => form.setData('greeting', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
-                        </Field>
-
-                        <Field id="presentation" label="Apresentação da empresa" error={form.errors.presentation}>
-                            <textarea id="presentation" rows={2} value={form.data.presentation} disabled={disabled} onChange={(e) => form.setData('presentation', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
-                        </Field>
-
-                        <Field id="service_region" label="Região de atendimento" error={form.errors.service_region}>
-                            <Input id="service_region" value={form.data.service_region} disabled={disabled} onChange={(e) => form.setData('service_region', e.target.value)} className="h-10" />
-                        </Field>
-
-                        <Field id="business_hours_text" label="Horário comercial" error={form.errors.business_hours_text}>
-                            <Input id="business_hours_text" value={form.data.business_hours_text} disabled={disabled} onChange={(e) => form.setData('business_hours_text', e.target.value)} className="h-10" />
-                        </Field>
-
-                        <Field id="commercial_info" label="Informações comerciais adicionais" error={form.errors.commercial_info}>
-                            <textarea id="commercial_info" rows={2} value={form.data.commercial_info} disabled={disabled} onChange={(e) => form.setData('commercial_info', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
-                        </Field>
-
-                        <Field id="guidance" label="Orientações específicas" error={form.errors.guidance}>
-                            <textarea id="guidance" rows={2} value={form.data.guidance} disabled={disabled} onChange={(e) => form.setData('guidance', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
-                        </Field>
-
-                        <Field id="handoff_conditions" label="Condições para encaminhar a um humano" error={form.errors.handoff_conditions}>
-                            <textarea id="handoff_conditions" rows={2} value={form.data.handoff_conditions} disabled={disabled} onChange={(e) => form.setData('handoff_conditions', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
-                        </Field>
-
-                        <Field id="privacy_policy_url" label="Link da política de privacidade (https)" error={form.errors.privacy_policy_url}>
-                            <Input id="privacy_policy_url" type="url" placeholder="https://www.suaempresa.com.br/privacidade" value={form.data.privacy_policy_url} disabled={disabled} onChange={(e) => form.setData('privacy_policy_url', e.target.value)} className="h-10" />
-                        </Field>
-
-                        {canManage && (
-                            <div className="md:col-span-2">
-                                <Button type="submit" disabled={form.processing} className="h-10 bg-vs-blue text-white hover:bg-vs-blue-hover">Salvar recepcionista</Button>
-                            </div>
-                        )}
-                        {!canManage && <p className="md:col-span-2 text-xs text-vs-muted">Somente leitura: apenas proprietários e administradores alteram a recepcionista.</p>}
-                    </form>
+                    <p className="text-sm break-words text-vs-muted">
+                        {publicUrl ? <>Endereço do atendimento: <a className="font-medium break-all text-vs-link hover:underline" href={publicUrl} target="_blank" rel="noreferrer">{publicUrl}</a></> : 'O endereço do atendimento fica disponível depois que o site for publicado em Meu Site.'}
+                    </p>
                 </Card>
 
                 <section aria-labelledby="inbox-title" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-                    <h2 id="inbox-title" className="sr-only">Caixa de entrada do atendimento</h2>
+                    <h2 id="inbox-title" className="text-lg font-semibold text-vs-text lg:col-span-2">Conversas</h2>
 
                     <div className="space-y-4">
                         {pendingIdentification.length > 0 && (
-                            <Card className="overflow-hidden border-vs-border/70 shadow-sm">
+                            <Card className="gap-0 overflow-hidden py-0 border-vs-border/70 shadow-sm">
                                 <div className="space-y-1 border-b border-vs-border/70 p-4">
                                     <h3 className="font-medium text-vs-text">Pendentes de identificação ({pendingIdentification.length})</h3>
                                     <p className="text-xs text-vs-muted">Atendimentos encaminhados antes de o visitante informar nome e telefone. Identifique o cliente para enviar a solicitação à triagem.</p>
@@ -229,7 +172,7 @@ export default function AssistantIndex({ settings, canManage, publicUrl, pending
                         )}
 
                         {conversations.length > 0 && (
-                            <Card className="overflow-hidden border-vs-border/70 shadow-sm">
+                            <Card className="gap-0 overflow-hidden py-0 border-vs-border/70 shadow-sm">
                                 {renderConversationList(conversations)}
                             </Card>
                         )}
@@ -288,6 +231,72 @@ export default function AssistantIndex({ settings, canManage, publicUrl, pending
                             {selected.request_id && <p className="text-xs text-vs-muted">Solicitação #{selected.request_id} registrada na triagem.</p>}
                         </Card>
                     )}
+                </section>
+
+                <section aria-labelledby="config-title" className="grid gap-4">
+                    <div>
+                        <h2 id="config-title" className="text-lg font-semibold text-vs-text">Configurar a recepcionista</h2>
+                        <p className="text-sm text-vs-muted">Ela só agenda em horários reais do cadastro. Se você desligar, os contatos da empresa continuam na página.</p>
+                    </div>
+                    <Card className="border-vs-border/70 p-4 shadow-sm">
+                        <form onSubmit={submitSettings} className="grid gap-4 md:grid-cols-2">
+                            <div className="md:col-span-2 flex items-center gap-3">
+                                <input id="enabled" type="checkbox" className="size-4 accent-vs-blue" checked={form.data.enabled} disabled={disabled} onChange={(e) => form.setData('enabled', e.target.checked)} />
+                                <label htmlFor="enabled" className="text-sm text-vs-text">Recepcionista virtual ativa no site</label>
+                            </div>
+
+                            <Field id="display_name" label="Nome exibido no atendimento" error={form.errors.display_name}>
+                                <Input id="display_name" value={form.data.display_name} disabled={disabled} onChange={(e) => form.setData('display_name', e.target.value)} className="h-10" />
+                            </Field>
+
+                            <Field id="retention_days" label="Dias de retenção das conversas" error={form.errors.retention_days}>
+                                <select id="retention_days" value={form.data.retention_days} disabled={disabled} onChange={(e) => form.setData('retention_days', Number(e.target.value))} className={selectClass}>
+                                    {[7, 30, 90, 180, 365].map((days) => (
+                                        <option key={days} value={days}>{days} dias</option>
+                                    ))}
+                                </select>
+                            </Field>
+
+                            <Field id="greeting" label="Saudação inicial" error={form.errors.greeting}>
+                                <textarea id="greeting" rows={2} value={form.data.greeting} disabled={disabled} onChange={(e) => form.setData('greeting', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
+                            </Field>
+
+                            <Field id="presentation" label="Apresentação da empresa" error={form.errors.presentation}>
+                                <textarea id="presentation" rows={2} value={form.data.presentation} disabled={disabled} onChange={(e) => form.setData('presentation', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
+                            </Field>
+
+                            <Field id="service_region" label="Região de atendimento" error={form.errors.service_region}>
+                                <Input id="service_region" value={form.data.service_region} disabled={disabled} onChange={(e) => form.setData('service_region', e.target.value)} className="h-10" />
+                            </Field>
+
+                            <Field id="business_hours_text" label="Horário comercial" error={form.errors.business_hours_text}>
+                                <Input id="business_hours_text" value={form.data.business_hours_text} disabled={disabled} onChange={(e) => form.setData('business_hours_text', e.target.value)} className="h-10" />
+                            </Field>
+
+                            <Field id="commercial_info" label="Informações comerciais adicionais" error={form.errors.commercial_info}>
+                                <textarea id="commercial_info" rows={2} value={form.data.commercial_info} disabled={disabled} onChange={(e) => form.setData('commercial_info', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
+                            </Field>
+
+                            <Field id="guidance" label="Orientações específicas" error={form.errors.guidance}>
+                                <textarea id="guidance" rows={2} value={form.data.guidance} disabled={disabled} onChange={(e) => form.setData('guidance', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
+                            </Field>
+
+                            <Field id="handoff_conditions" label="Condições para encaminhar a um humano" error={form.errors.handoff_conditions}>
+                                <textarea id="handoff_conditions" rows={2} value={form.data.handoff_conditions} disabled={disabled} onChange={(e) => form.setData('handoff_conditions', e.target.value)} className="w-full rounded-md border border-input bg-card p-3 text-sm text-vs-text disabled:opacity-60" />
+                            </Field>
+
+                            <Field id="privacy_policy_url" label="Link da política de privacidade (https)" error={form.errors.privacy_policy_url}>
+                                <Input id="privacy_policy_url" type="url" placeholder="https://www.suaempresa.com.br/privacidade" value={form.data.privacy_policy_url} disabled={disabled} onChange={(e) => form.setData('privacy_policy_url', e.target.value)} className="h-10" />
+                            </Field>
+
+                            {canManage && (
+                                <div className="md:col-span-2">
+                                    <Button type="submit" disabled={form.processing} className="h-10 bg-vs-blue text-white hover:bg-vs-blue-hover">Salvar recepcionista</Button>
+                                </div>
+                            )}
+                            {!canManage && <p className="md:col-span-2 text-xs text-vs-muted">Somente leitura: apenas proprietários e administradores alteram a recepcionista.</p>}
+                        </form>
+                    </Card>
                 </section>
             </div>
         </>

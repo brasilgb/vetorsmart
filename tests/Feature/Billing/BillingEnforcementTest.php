@@ -145,7 +145,7 @@ test('with billing in force the approved lifecycle applies again', function () {
 function meetEnforcementPrerequisites(): void
 {
     config(['platform.billing_enforcement_enabled' => true]);
-    Plan::main()->forceFill(['prices_approved_at' => now()])->save();
+    Plan::query()->update(['prices_approved_at' => now()]);
     BillingSetting::current()->forceFill([
         'efi_environment' => 'production',
         'efi_pix_client_id' => 'id-teste', 'efi_pix_client_secret' => 'secret-teste',

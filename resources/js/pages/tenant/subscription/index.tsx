@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { cancel, contract, credits as buyCredits, interval as changeInterval, resume, seats as saveSeats } from '@/routes/tenant/subscription';
+import { cancel, contract, credits as buyCredits, interval as changeInterval, plan as changePlan, resume, seats as saveSeats } from '@/routes/tenant/subscription';
 import type { Paginator } from '@/types';
 
 type NextCharge = {
@@ -26,6 +26,11 @@ type NextCharge = {
 
 type Summary = {
     plan: string;
+    plan_code: string;
+    next_plan: string | null;
+    next_plan_code: string;
+    plan_change_waits: boolean;
+    allows_extra_users: boolean;
     plan_description: string | null;
     status: string;
     status_label: string;
@@ -62,7 +67,9 @@ type Cycle = {
 };
 
 type Offer = {
+    code: string;
     name: string;
+    description: string | null;
     trial_days: number;
     included_users: number | null;
     extra_user_price: string | null;
@@ -107,6 +114,7 @@ type Credits = {
 type Props = {
     subscription: Summary | null;
     offer: Offer | null;
+    plans: Offer[];
     charges: Paginator<Charge> | null;
     credits: Credits | null;
     methods: { value: string; label: string }[];
@@ -145,7 +153,7 @@ function CopyButton({ text }: { text: string }) {
 function SeatsCard({ subscription, canManage }: { subscription: Summary; canManage: boolean }) {
     const form = useForm({ extra_seats: String(subscription.scheduled_extra_seats ?? subscription.extra_seats) });
 
-    if (subscription.included_users === null) {
+    if (subscription.included_users === null || (!subscription.allows_extra_users && subscription.extra_seats === 0)) {
         return null;
     }
 
@@ -199,6 +207,70 @@ function SeatsCard({ subscription, canManage }: { subscription: Summary; canMana
     );
 }
 
+/**
+ * The two plans side by side, with the price in the cycle the company uses. Changing is confirmed first, with what
+ * happens to the price and when.
+ */
+function PlanPicker({ plans, subscription, canManage }: { plans: Offer[]; subscription: Summary; canManage: boolean }) {
+    const [error, setError] = useState<string | null>(null);
+    const interval = subscription.scheduled_interval ?? subscription.interval;
+
+    return (
+        <Card className="border-vs-border/70 shadow-sm">
+            <CardHeader>
+                <CardTitle className="text-vs-text">Planos</CardTitle>
+                <CardDescription>Os dois têm todos os recursos. A diferença é quantas pessoas usam o painel.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+                <ul className="grid gap-3 sm:grid-cols-2">
+                    {plans.map((plan) => {
+                        const chosen = plan.code === subscription.next_plan_code;
+                        const current = plan.code === subscription.plan_code;
+                        const cycle = plan.cycles.find((option) => option.interval === interval);
+
+                        return (
+                            <li key={plan.code} className={`flex flex-col gap-3 rounded-lg border p-4 text-sm ${chosen ? 'border-vs-blue bg-vs-blue/5 dark:bg-sky-400/10' : 'border-vs-border'}`}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-base font-semibold text-vs-text">{plan.name}</h3>
+                                    {(current || chosen) && (
+                                        <Badge variant="outline" className="border-vs-blue text-vs-blue dark:border-sky-400 dark:text-sky-300">{current ? 'Plano atual' : 'Na próxima cobrança'}</Badge>
+                                    )}
+                                </div>
+                                <p>
+                                    <span className="text-xl font-semibold text-vs-text">{cycle?.total ?? 'A definir'}</span>
+                                    {cycle && <span className="text-vs-muted">{cycle.months === 1 ? ' por mês' : ` a cada ${cycle.months} meses`}</span>}
+                                </p>
+                                <p className="text-vs-muted">
+                                    {plan.included_users === null ? 'Usuários sem limite' : plan.included_users === 1 ? 'Um usuário' : `${plan.included_users} usuários incluídos`}
+                                    {plan.extra_user_price && ` · ${plan.extra_user_price} por mês para cada usuário a mais`}
+                                </p>
+                                {canManage && !chosen && cycle && (
+                                    <div className="mt-auto">
+                                        <ConfirmAction
+                                            title={current ? `Manter o plano ${plan.name}?` : `Mudar para o plano ${plan.name}?`}
+                                            description={
+                                                current
+                                                    ? 'A troca que estava marcada para a próxima cobrança será desfeita.'
+                                                    : subscription.plan_change_waits
+                                                      ? `A próxima cobrança será de ${cycle.total}, mais os usuários adicionais, se houver. O plano novo vale quando ela for paga. Até lá, nada muda.`
+                                                      : `A mudança vale agora, e a sua primeira cobrança será de ${cycle.total}, mais os usuários adicionais, se houver.`
+                                            }
+                                            confirmLabel={current ? `Manter ${plan.name}` : `Mudar para ${plan.name}`}
+                                            onConfirm={() => router.post(changePlan.url(), { plan_code: plan.code }, { preserveScroll: true, onStart: () => setError(null), onError: (errors) => setError(errors.plan_code ?? null) })}
+                                            trigger={<Button type="button" variant="outline" className="h-11 w-full sm:h-10 sm:w-auto">{current ? `Manter ${plan.name}` : `Mudar para ${plan.name}`}</Button>}
+                                        />
+                                    </div>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+                {error && <p role="alert" className="text-sm text-vs-danger">{error}</p>}
+            </CardContent>
+        </Card>
+    );
+}
+
 function CyclePicker({ cycles, value, onChange, disabled }: { cycles: Cycle[]; value: string; onChange: (value: string) => void; disabled?: boolean }) {
     return (
         <fieldset className="grid gap-3 sm:grid-cols-3" disabled={disabled}>
@@ -231,7 +303,7 @@ function CyclePicker({ cycles, value, onChange, disabled }: { cycles: Cycle[]; v
     );
 }
 
-export default function SubscriptionIndex({ subscription, offer, charges, credits, methods, hasDocument, canManage, billingEnforced }: Props) {
+export default function SubscriptionIndex({ subscription, offer, plans, charges, credits, methods, hasDocument, canManage, billingEnforced }: Props) {
     const form = useForm({ method: subscription?.payment_method ?? 'pix', document: '', interval: subscription?.scheduled_interval ?? subscription?.interval ?? 'monthly' });
     const errors = form.errors as Record<string, string>;
     const intervalChanged = subscription !== null && form.data.interval !== (subscription.scheduled_interval ?? subscription.interval);
@@ -314,6 +386,11 @@ export default function SubscriptionIndex({ subscription, offer, charges, credit
                                     </div>
                                 )}
 
+                                {subscription.next_plan && (
+                                    <p role="status" className="rounded-md bg-vs-surface px-3 py-2 text-sm text-vs-text">
+                                        Troca para o plano {subscription.next_plan} marcada: entra na próxima cobrança e vale quando ela for paga.
+                                    </p>
+                                )}
                                 {subscription.scheduled_interval_label && (
                                     <p role="status" className="rounded-md bg-vs-surface px-3 py-2 text-sm text-vs-text">
                                         Troca para o ciclo {subscription.scheduled_interval_label} agendada: vale a partir do próximo período.
@@ -331,6 +408,8 @@ export default function SubscriptionIndex({ subscription, offer, charges, credit
                                 )}
                             </CardContent>
                         </Card>
+
+                        <PlanPicker plans={plans} subscription={subscription} canManage={canManage} />
 
                         {canManage && billingEnforced && (
                             <Card className="border-vs-border/70 shadow-sm">
@@ -412,7 +491,7 @@ export default function SubscriptionIndex({ subscription, offer, charges, credit
                                     </ul>
                                     <ul className="grid list-disc gap-1 pl-5">
                                         <li>{offer.trial_days} dias gratuitos para novas empresas.</li>
-                                        {offer.included_users !== null && <li>{offer.included_users} usuários incluídos em qualquer ciclo{offer.extra_user_price && `; cada usuário adicional custa ${offer.extra_user_price} por mês`}.</li>}
+                                        {offer.included_users !== null && <li>{offer.included_users === 1 ? 'Um usuário' : `${offer.included_users} usuários incluídos`} em qualquer ciclo{offer.extra_user_price && `; cada usuário adicional custa ${offer.extra_user_price} por mês`}.</li>}
                                         <li>Semestral e anual têm desconto sobre o mensal; o valor do ciclo é cobrado de uma vez.</li>
                                         {offer.promotion_percent > 0 && <li>Promoção: {offer.promotion_percent}% de desconto{offer.promotion_until && ` para contratações até ${offer.promotion_until}`}.</li>}
                                         <li>O valor contratado fica garantido: mudanças de preço não alteram cobranças já contratadas.</li>

@@ -1,6 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { ChevronRight, SlidersHorizontal } from 'lucide-react';
+import { useState } from 'react';
 import { EmptyState } from '@/components/vetor-smart/empty-state';
 import { PageHeader } from '@/components/vetor-smart/page-header';
+import { StatusPill } from '@/components/vetor-smart/status-pill';
 import { Pagination } from '@/components/vetor-smart/pagination';
 import { selectClass } from '@/components/vetor-smart/field';
 import { Button } from '@/components/ui/button';
@@ -36,7 +39,7 @@ type Props = {
  */
 export function OriginLabel({ origin, label }: { origin: string; label: string }) {
     if (origin === 'portal') {
-        return <span className="inline-flex items-center rounded-full border border-vs-blue/40 bg-vs-blue/10 px-2 py-0.5 text-xs font-medium text-vs-link">{label}</span>;
+        return <span className="inline-flex items-center whitespace-nowrap rounded-full border border-vs-blue/40 bg-vs-blue/10 px-2 py-0.5 text-xs font-medium text-vs-link">{label}</span>;
     }
 
     return <span className="text-vs-muted">{label}</span>;
@@ -44,6 +47,8 @@ export function OriginLabel({ origin, label }: { origin: string; label: string }
 
 export default function RequestsIndex({ filters, statuses, origins, assignees, requests }: Props) {
     const filter = (changes: Partial<Props['filters']>) => router.get(requestsIndex.url(), { ...filters, ...changes }, { preserveState: true, replace: true });
+    const [showFilters, setShowFilters] = useState(false);
+    const activeFilters = [filters.status, filters.origem, filters.responsavel, filters.de, filters.ate].filter(Boolean).length;
     // Filters that arrive from Meu Crescimento and have no field of their own: shown as removable chips.
     const chips: { label: string; clear: Partial<Props['filters']> }[] = [];
 
@@ -66,7 +71,11 @@ export default function RequestsIndex({ filters, statuses, origins, assignees, r
                     action={<Button asChild className="bg-vs-blue text-white hover:bg-vs-blue-hover"><Link href={create.url()}>Nova solicitação</Link></Button>}
                 />
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,220px))_auto_auto]">
+                <Button type="button" variant="outline" className="h-11 w-full sm:hidden" aria-expanded={showFilters} aria-controls="filtros" onClick={() => setShowFilters(!showFilters)}>
+                    <SlidersHorizontal aria-hidden="true" /> Filtros{activeFilters > 0 && ` (${activeFilters})`}
+                </Button>
+
+                <div id="filtros" className={`${showFilters ? 'grid' : 'hidden'} items-end gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,220px))_auto_auto]`}>
                     <select
                         value={filters.status}
                         aria-label="Situação"
@@ -122,10 +131,31 @@ export default function RequestsIndex({ filters, statuses, origins, assignees, r
                 )}
 
                 {requests.data.length === 0 ? (
-                    <EmptyState>Nenhuma solicitação encontrada. Use “Nova solicitação” para registrar o primeiro atendimento.</EmptyState>
+                    <EmptyState>
+                        {activeFilters > 0 || chips.length > 0 ? 'Nenhuma solicitação com estes filtros.' : 'Nenhuma solicitação ainda. Use “Nova solicitação” para registrar o primeiro atendimento.'}
+                    </EmptyState>
                 ) : (
-                    <Card className="overflow-hidden border-vs-border/70 shadow-sm">
-                        <div className="overflow-x-auto">
+                    <Card className="gap-0 overflow-hidden border-vs-border/70 py-0 shadow-sm">
+                        <ul className="divide-y divide-vs-border/70 md:hidden">
+                            {requests.data.map((item) => (
+                                <li key={item.id}>
+                                    <Link href={show.url({ serviceRequest: item.id })} className="flex items-center gap-3 p-4 active:bg-vs-surface">
+                                        <span className="grid min-w-0 flex-1 gap-1 text-sm">
+                                            <span className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="font-semibold text-vs-text">{item.customer ?? 'Cliente não informado'}</span>
+                                                <StatusPill status={item.status} label={item.status_label} />
+                                            </span>
+                                            <span className="text-vs-text">{item.service ?? 'Serviço a definir'}</span>
+                                            <span className="text-xs text-vs-muted">
+                                                #{item.id} · {item.created_at} · {item.origin_label}{item.priority !== 'Normal' && ` · Prioridade ${item.priority.toLowerCase()}`}
+                                            </span>
+                                        </span>
+                                        <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-vs-muted" />
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                        <div className="hidden overflow-x-auto md:block">
                             <table className="w-full min-w-[880px] text-left text-sm">
                                 <thead className="bg-vs-surface text-vs-muted">
                                     <tr>
@@ -149,7 +179,7 @@ export default function RequestsIndex({ filters, statuses, origins, assignees, r
                                             <td className="px-4 py-3"><OriginLabel origin={item.origin} label={item.origin_label} /></td>
                                             <td className="px-4 py-3 text-vs-muted">{item.assignee ?? '—'}</td>
                                             <td className="px-4 py-3 text-vs-muted">{item.priority}</td>
-                                            <td className="px-4 py-3 text-vs-text">{item.status_label}</td>
+                                            <td className="px-4 py-3"><StatusPill status={item.status} label={item.status_label} /></td>
                                             <td className="px-4 py-3 text-vs-muted">{item.created_at}</td>
                                             <td className="px-4 py-3 text-right">
                                                 <Link href={show.url({ serviceRequest: item.id })} className="font-medium text-vs-link hover:underline">Abrir</Link>

@@ -39,7 +39,7 @@ class SiteBooking
             return [];
         }
 
-        return DB::table('services')
+        return array_values(DB::table('services')
             ->where('services.tenant_id', $tenant->getKey())
             ->whereIn('services.id', $serviceIds)
             ->where('services.active', true)
@@ -56,7 +56,7 @@ class SiteBooking
             ->orderBy('services.id')
             ->pluck('services.id')
             ->map(fn (mixed $id): int => (int) $id)
-            ->all();
+            ->all());
     }
 
     /**
@@ -71,7 +71,7 @@ class SiteBooking
         $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, $tenant->timezone);
         $today = $tenant->toLocal(now())->startOfDay();
 
-        return $day === false || $day->lessThan($today) || $day->greaterThan($today->addDays(self::DAYS_AHEAD)) ? null : $day;
+        return $day === null || $day->lessThan($today) || $day->greaterThan($today->addDays(self::DAYS_AHEAD)) ? null : $day;
     }
 
     /**

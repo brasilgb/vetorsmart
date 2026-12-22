@@ -86,6 +86,17 @@ test('the visit is recorded with its findings, never started as the service, and
         ->and($this->request->events()->pluck('note')->last())->toBe('Visita técnica realizada: Quadro antigo, trocar 6 disjuntores.');
 });
 
+test('long findings are kept whole on the visit and shortened in the history', function () {
+    bookAt($this, 9);
+    $visit = Appointment::query()->sole();
+    $findings = str_repeat('Fiação antiga. ', 120).'Fim';
+
+    $this->actingAs($this->owner)->post("/solicitacoes/{$this->request->id}/visitas/{$visit->id}/concluir", ['findings' => $findings])->assertSessionHasNoErrors()->assertRedirect();
+
+    expect($visit->refresh()->visit_findings)->toBe($findings)
+        ->and(mb_strlen((string) $this->request->events()->pluck('note')->last()))->toBeLessThanOrEqual(500);
+});
+
 test('after the quote is approved the service itself is booked with its own duration', function () {
     Quote::factory()->create(['tenant_id' => $this->tenant->id, 'service_request_id' => $this->request->id, 'status' => QuoteStatus::Approved]);
 

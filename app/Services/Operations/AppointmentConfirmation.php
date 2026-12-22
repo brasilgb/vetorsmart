@@ -8,6 +8,7 @@ use App\Models\Appointment;
 use App\Services\AppointmentScheduler;
 use App\Services\AuditLogger;
 use App\Services\OperationalNotifier;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -122,7 +123,7 @@ class AppointmentConfirmation
                         ->update(['reminder_sent_at' => now()]) === 1;
 
                     if ($claimed) {
-                        $appointment->reminder_sent_at = now();
+                        $appointment->reminder_sent_at = Carbon::now();
                         $this->notifier->appointmentReminder($appointment);
                         $sent++;
                     }

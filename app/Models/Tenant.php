@@ -126,7 +126,7 @@ class Tenant extends Model
      */
     public function confirmationPolicy(): ConfirmationPolicy
     {
-        return $this->settings?->confirmation_policy ?? ConfirmationPolicy::CustomerConfirmation;
+        return $this->settings->confirmation_policy ?? ConfirmationPolicy::CustomerConfirmation;
     }
 
     /**

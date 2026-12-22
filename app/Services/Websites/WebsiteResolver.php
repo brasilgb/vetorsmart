@@ -125,7 +125,7 @@ class WebsiteResolver
 
         // One query for the websites and one for the blocked companies, never one per company.
         $websites = TenantWebsite::query()->whereIn('tenant_id', $tenants->modelKeys())->get()->keyBy('tenant_id');
-        $blocked = array_flip($this->blockedTenantIds($tenants->modelKeys()));
+        $blocked = array_flip($this->blockedTenantIds(array_values(array_map(intval(...), $tenants->modelKeys()))));
         $sites = [];
 
         foreach ($tenants as $tenant) {
@@ -191,7 +191,7 @@ class WebsiteResolver
 
         $allowed = array_values(array_map(fn (SubscriptionStatus $status): string => $status->value, array_filter(SubscriptionStatus::cases(), fn (SubscriptionStatus $status): bool => $status->allowsAccess())));
 
-        return Subscription::query()->whereIn('tenant_id', $tenantIds)->whereNotIn('status', $allowed)->distinct()->pluck('tenant_id')->map(fn (mixed $id): int => (int) $id)->all();
+        return array_values(Subscription::query()->whereIn('tenant_id', $tenantIds)->whereNotIn('status', $allowed)->distinct()->pluck('tenant_id')->map(fn (mixed $id): int => (int) $id)->all());
     }
 
     /**

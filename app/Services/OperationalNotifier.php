@@ -277,11 +277,11 @@ class OperationalNotifier
 
             $this->notifyCustomer($request->tenant, $request->customer,
                 subject: 'Atendimento concluído',
-                lines: array_values(array_filter([
+                lines: array_filter([
                     $this->businessName($request->tenant).' registrou a conclusão do seu atendimento'.($request->service ? ' ('.$request->service->name.')' : '').'.',
                     'Obrigado pela confiança.',
                     $reviewUrl === null ? null : 'Se puder, conte como foi: sua avaliação no Google leva um minuto e ajuda outros clientes a nos conhecer.',
-                ])),
+                ]),
                 actionText: $reviewUrl === null ? null : 'Avaliar no Google',
                 actionUrl: $reviewUrl,
             );

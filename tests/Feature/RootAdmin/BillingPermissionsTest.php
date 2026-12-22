@@ -50,7 +50,7 @@ function rootAdminBillingRoutes(): array
         'baixa manual' => ['post', '/rootadmin/cobrancas/{charge}/baixa-manual'],
         'sincronizar cobrança' => ['post', '/rootadmin/cobrancas/{charge}/sincronizar'],
         'tela plano e Efí' => ['get', '/rootadmin/financeiro/configuracoes'],
-        'salvar plano' => ['patch', '/rootadmin/financeiro/plano'],
+        'salvar plano' => ['patch', '/rootadmin/financeiro/planos/profissional'],
         'salvar Efí' => ['patch', '/rootadmin/financeiro/efi'],
         'testar Efí' => ['post', '/rootadmin/financeiro/efi/testar'],
         'criar pacote' => ['post', '/rootadmin/financeiro/pacotes-ia'],
@@ -87,13 +87,13 @@ test('a company owner is refused and nothing changes', function (string $method,
 
 test('approving and revoking the commercial table are audited with the previous and new approval', function () {
     $root = User::factory()->rootAdmin()->create();
-    $payload = ['name' => 'VetorSmart Completo', 'price' => '139.90', 'semiannual_price' => '719.40', 'annual_price' => '1318.80', 'trial_days' => 14, 'included_users' => 3, 'extra_user_price' => '19.90', 'promotional_discount_percent' => 0];
+    $payload = ['name' => 'Profissional', 'price' => '139.90', 'semiannual_price' => '719.40', 'annual_price' => '1318.80', 'trial_days' => 14, 'included_users' => 1, 'extra_user_price' => '', 'promotional_discount_percent' => 0];
 
-    $this->actingAs($root)->patch('/rootadmin/financeiro/plano', [...$payload, 'prices_approved' => true])->assertRedirect();
-    expect(Plan::main()->pricesApproved())->toBeTrue();
+    $this->actingAs($root)->patch('/rootadmin/financeiro/planos/profissional', [...$payload, 'prices_approved' => true])->assertRedirect();
+    expect(Plan::professional()->pricesApproved())->toBeTrue();
 
-    $this->actingAs($root)->patch('/rootadmin/financeiro/plano', [...$payload, 'prices_approved' => false])->assertRedirect();
-    expect(Plan::main()->pricesApproved())->toBeFalse();
+    $this->actingAs($root)->patch('/rootadmin/financeiro/planos/profissional', [...$payload, 'prices_approved' => false])->assertRedirect();
+    expect(Plan::professional()->pricesApproved())->toBeFalse();
 
     $approvals = AuditLog::query()->where('action', 'billing.plan_updated')->orderBy('id')->get()
         ->map(fn (AuditLog $log): bool => $log->metadata['changes']['prices_approved_at']['para'] !== null)->all();

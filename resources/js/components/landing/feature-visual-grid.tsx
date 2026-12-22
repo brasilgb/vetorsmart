@@ -60,6 +60,7 @@ const features: Feature[] = [
         tile: 'bg-amber-50 text-amber-700',
         items: [
             { label: 'Solicitações de serviço', status: 'available' },
+            { label: 'Propostas com aprovação por link', status: 'available' },
             { label: 'Clientes', status: 'available' },
             { label: 'Serviços e profissionais', status: 'available' },
         ],
@@ -72,8 +73,8 @@ const features: Feature[] = [
         tile: 'bg-purple-50 text-purple-700',
         items: [
             { label: 'Indicadores operacionais no painel', status: 'available' },
-            { label: 'Painel Meu Crescimento', status: 'development' },
-            { label: 'Pedido de avaliação no Google', status: 'development' },
+            { label: 'Painel Meu Crescimento', status: 'available' },
+            { label: 'Pedido de avaliação no Google', status: 'available' },
         ],
     },
     {

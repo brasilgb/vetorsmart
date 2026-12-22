@@ -1,17 +1,17 @@
-import { CheckCircle2, Circle } from 'lucide-react';
+import { ChartNoAxesColumn, CheckCircle2 } from 'lucide-react';
 import { SectionShell, StatusBadge } from './section-shell';
 
-/** Indicators the panel is designed to show. None has a figure: the module is not delivered yet. */
+/** Indicators the panel shows today. None has a figure here, so no result is suggested. */
 const indicators = [
     'Origem dos contatos do site',
-    'Propostas e conversões',
-    'Receita registrada e recebida',
-    'Clientes recorrentes',
-    'Solicitações de avaliação no Google',
+    'Taxa de conversão e etapas do funil',
+    'Receita registrada e ticket médio',
+    'Clientes novos e recorrentes',
+    'Motivos de cancelamento',
 ];
 
 /**
- * Conceptual presentation of Meu Crescimento. The chart is an illustration with no axes or values,
+ * Presentation of Meu Crescimento. The chart is an illustration with no axes or values,
  * and it is labelled as such, so no invented result can be read as real.
  */
 export function GrowthSection() {
@@ -24,12 +24,12 @@ export function GrowthSection() {
         >
             <div className="grid items-center gap-12 rounded-2xl border border-vs-line bg-white p-6 shadow-lg lg:grid-cols-[1fr_1.05fr] lg:gap-16 lg:p-12">
                 <div>
-                    <StatusBadge status="development" />
-                    <p className="mt-6 text-sm font-semibold uppercase tracking-[0.14em] text-vs-muted">Indicadores previstos</p>
+                    <StatusBadge status="available" />
+                    <p className="mt-6 text-sm font-semibold uppercase tracking-[0.14em] text-vs-muted">O que você acompanha</p>
                     <ul className="mt-4 grid gap-3">
                         {indicators.map((indicator) => (
                             <li key={indicator} className="flex items-center gap-3 rounded-xl bg-vs-canvas-blue px-5 py-4 text-vs-text">
-                                <Circle aria-hidden="true" className="size-4 shrink-0 text-vs-muted" />
+                                <ChartNoAxesColumn aria-hidden="true" className="size-4 shrink-0 text-vs-blue-hover" />
                                 {indicator}
                             </li>
                         ))}

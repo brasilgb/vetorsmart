@@ -7,6 +7,7 @@ use App\Enums\SubscriptionStatus;
 use App\Models\AuditLog;
 use App\Models\BillingCharge;
 use App\Models\BillingSetting;
+use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TenantUser;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * User seats: three included in the plan plus the additional seats contracted. No complementary charge exists, so
+ * User seats: five included in the Equipe plan plus the additional seats contracted. No complementary charge exists, so
  * a seat is never active before it is paid. Efí is always Http::fake.
  */
 beforeEach(function () {
@@ -37,7 +38,7 @@ beforeEach(function () {
     $this->tenant = Tenant::factory()->create();
     $this->owner = User::factory()->create();
     TenantUser::factory()->owner()->create(['tenant_id' => $this->tenant->id, 'user_id' => $this->owner->id]);
-    $this->subscription = app(SubscriptionService::class)->startTrial($this->tenant, BillingSource::System);
+    $this->subscription = app(SubscriptionService::class)->startTrial($this->tenant, BillingSource::System, plan: Plan::team());
     $this->root = User::factory()->rootAdmin()->create();
 });
 
@@ -66,16 +67,16 @@ function paidPeriod(Subscription $subscription, User $owner, User $root, string 
 }
 
 test('a user beyond the seats is refused with the reason', function () {
-    fillSeats($this->tenant, 2);
+    fillSeats($this->tenant, 4);
 
     $this->actingAs($this->owner)->post('/equipe', newTeamMember(1))
-        ->assertSessionHasErrors(['seats' => 'Todas as 3 vagas de usuário estão em uso. Desative um usuário ou contrate vagas adicionais em Minha Assinatura.']);
+        ->assertSessionHasErrors(['seats' => 'Todas as 5 vagas de usuário estão em uso. Desative um usuário ou contrate vagas adicionais em Minha Assinatura.']);
 
     expect(User::query()->where('email', 'pessoa1@example.test')->exists())->toBeFalse();
 });
 
 test('replacing a user inside the seats is allowed and creates no charge', function () {
-    fillSeats($this->tenant, 2);
+    fillSeats($this->tenant, 4);
     $leaving = TenantUser::query()->where('tenant_id', $this->tenant->id)->where('role', 'operator')->firstOrFail();
 
     $this->actingAs($this->owner)->delete("/equipe/{$leaving->id}")->assertRedirect();
@@ -86,9 +87,9 @@ test('replacing a user inside the seats is allowed and creates no charge', funct
 });
 
 test('reactivating a user beyond the seats is refused', function () {
-    fillSeats($this->tenant, 1);
+    fillSeats($this->tenant, 2);
     $inactive = TenantUser::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => User::factory()->create()->id, 'status' => MembershipStatus::Inactive]);
-    fillSeats($this->tenant, 1);
+    fillSeats($this->tenant, 2);
 
     $this->actingAs($this->owner)->post("/equipe/{$inactive->id}/ativar")->assertSessionHasErrors('seats');
 
@@ -101,23 +102,23 @@ test('registered inactive users are never charged', function () {
     $charge = app(ChargeService::class)->openFor($this->subscription, PaymentMethod::Pix);
 
     expect($charge->extra_users)->toBe(0)
-        ->and($charge->amount_cents)->toBe(13990);
+        ->and($charge->amount_cents)->toBe(21990);
 });
 
 test('in the trial without an open charge more seats apply at once and go into the first charge', function () {
     $this->actingAs($this->owner)->post('/assinatura/vagas', ['extra_seats' => 1])->assertRedirect('/assinatura');
-    fillSeats($this->tenant, 2);
+    fillSeats($this->tenant, 4);
 
     $this->actingAs($this->owner)->post('/equipe', newTeamMember(1))->assertSessionHasNoErrors();
 
     $charge = app(ChargeService::class)->openFor($this->subscription->fresh(), PaymentMethod::Pix);
     expect($charge->extra_users)->toBe(1)
-        ->and($charge->amount_cents)->toBe(13990 + 1990);
+        ->and($charge->amount_cents)->toBe(21990 + 1990);
 });
 
 test('with a paid period, more seats are charged in the renewal of each cycle and become active only when it is paid', function (string $interval, int $price, int $months) {
     paidPeriod($this->subscription, $this->owner, $this->root, $interval);
-    fillSeats($this->tenant, 2);
+    fillSeats($this->tenant, 4);
 
     $this->actingAs($this->owner)->post('/assinatura/vagas', ['extra_seats' => 1])->assertRedirect('/assinatura');
 
@@ -139,9 +140,9 @@ test('with a paid period, more seats are charged in the renewal of each cycle an
         ->and($this->subscription->fresh()->scheduled_extra_seats)->toBeNull();
     $this->actingAs($this->owner)->post('/equipe', newTeamMember(3))->assertSessionHasNoErrors();
 })->with([
-    'mensal' => ['monthly', 13990, 1],
-    'semestral' => ['semiannual', 71940, 6],
-    'anual' => ['annual', 131880, 12],
+    'mensal' => ['monthly', 21990, 1],
+    'semestral' => ['semiannual', 113940, 6],
+    'anual' => ['annual', 209880, 12],
 ]);
 
 test('an open charge is never changed: the seats go into the following charge', function () {
@@ -149,7 +150,7 @@ test('an open charge is never changed: the seats go into the following charge', 
 
     $this->actingAs($this->owner)->post('/assinatura/vagas', ['extra_seats' => 2]);
 
-    expect($charge->fresh()->amount_cents)->toBe(13990)
+    expect($charge->fresh()->amount_cents)->toBe(21990)
         ->and($charge->fresh()->extra_users)->toBe(0)
         ->and($this->subscription->fresh()->scheduled_extra_seats)->toBe(2);
 
@@ -197,7 +198,7 @@ test('a reduction waits for the paid renewal, and activations respect it meanwhi
     expect($this->subscription->fresh()->extra_seats)->toBe(2);
 
     $this->actingAs($this->owner)->post('/assinatura/vagas', ['extra_seats' => 0])->assertRedirect('/assinatura');
-    fillSeats($this->tenant, 2);
+    fillSeats($this->tenant, 4);
     $this->actingAs($this->owner)->post('/equipe', newTeamMember(1))->assertSessionHasErrors('seats');
 
     $this->travelTo($this->subscription->fresh()->current_period_end->copy()->subDays(3));
@@ -205,16 +206,16 @@ test('a reduction waits for the paid renewal, and activations respect it meanwhi
     $renewal = BillingCharge::query()->where('subscription_id', $this->subscription->id)->latest('id')->firstOrFail();
     app(ChargeService::class)->settleManually($renewal, $this->root, 'Pagamento de homologação');
 
-    expect($renewal->amount_cents)->toBe(13990)
+    expect($renewal->amount_cents)->toBe(21990)
         ->and($this->subscription->fresh()->extra_seats)->toBe(0);
 });
 
 test('seats cannot be reduced below the active users', function () {
     $this->actingAs($this->owner)->post('/assinatura/vagas', ['extra_seats' => 2]);
-    fillSeats($this->tenant, 4);
+    fillSeats($this->tenant, 6);
 
     $this->actingAs($this->owner)->post('/assinatura/vagas', ['extra_seats' => 1])
-        ->assertSessionHasErrors(['extra_seats' => 'Há 5 usuários ativos. Desative usuários até caberem em 4 vagas antes de reduzir.']);
+        ->assertSessionHasErrors(['extra_seats' => 'Há 7 usuários ativos. Desative usuários até caberem em 6 vagas antes de reduzir.']);
 
     expect($this->subscription->fresh()->extra_seats)->toBe(2);
 });

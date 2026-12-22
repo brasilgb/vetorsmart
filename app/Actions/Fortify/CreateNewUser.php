@@ -4,6 +4,7 @@ namespace App\Actions\Fortify;
 
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
+use App\Models\Plan;
 use App\Models\Segment;
 use App\Models\User;
 use App\Notifications\WelcomeNotification;
@@ -50,9 +51,11 @@ class CreateNewUser implements CreatesNewUsers
         Validator::make($input, [
             'company_name' => ['required', 'string', 'max:255', 'not_regex:'.self::RESERVED_NAME_PATTERN],
             'segment_id' => ['required', 'integer', Rule::exists(Segment::class, 'id')->where('active', true)],
+            'plan_code' => ['nullable', 'string', Rule::exists(Plan::class, 'code')->where('active', true)],
             ...$this->profileRules(),
             'password' => $this->passwordRules(),
         ], [
+            'plan_code.*' => 'Escolha um plano disponível.',
             'company_name.not_regex' => 'Este nome é reservado. Escolha outro nome para a empresa.',
         ])->validate();
 
@@ -62,6 +65,7 @@ class CreateNewUser implements CreatesNewUsers
             'name' => $input['name'],
             'email' => $input['email'],
             'password' => $input['password'],
+            'plan_code' => $input['plan_code'] ?? null,
         ]);
 
         $user->notify(new WelcomeNotification($input['company_name']));

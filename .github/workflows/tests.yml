@@ -13,6 +13,24 @@ jobs:
   ci:
     runs-on: ubuntu-latest
 
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_DATABASE: vetorsmart
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      DB_USERNAME: root
+      DB_PASSWORD: ci
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,8 +49,19 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Create the test database
+        run: mysql -h 127.0.0.1 -uroot -pci -e 'CREATE DATABASE vetorsmart_test'
+
       - name: Setup Application
         run: composer setup
 
-      - name: Run CI Checks
-        run: composer ci:check
+      - name: PHP style, static analysis and tests
+        run: composer test
+
+      - name: Front-end types
+        if: ${{ !cancelled() }}
+        run: npm run types:check
+
+      - name: Front-end format and lint
+        if: ${{ !cancelled() }}
+        run: npm run check

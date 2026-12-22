@@ -43,15 +43,15 @@ class BillingEnforcement
     public function unmetPrerequisites(): array
     {
         $settings = BillingSetting::current();
-        $plan = Plan::main();
+        $unapproved = Plan::offered()->reject(fn (Plan $plan): bool => $plan->pricesApproved())->pluck('name');
         $unmet = [];
 
         if (! $this->enabledByEnvironment()) {
             $unmet[] = 'PLATFORM_BILLING_ENFORCEMENT_ENABLED não está definida como true.';
         }
 
-        if (! $plan->pricesApproved()) {
-            $unmet[] = 'Os valores comerciais do plano não estão aprovados no RootAdmin.';
+        if ($unapproved->isNotEmpty()) {
+            $unmet[] = 'Os valores comerciais não estão aprovados no RootAdmin: '.$unapproved->implode(', ').'.';
         }
 
         if (! $settings->isProduction()) {

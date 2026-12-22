@@ -162,7 +162,7 @@ class SiteRequestController extends Controller
                 }
             }
 
-            if ($slotDay !== null && $slotTime !== null && $service !== null) {
+            if ($slotDay !== null && $slotTime !== null) {
                 $booking->book($tenant, $serviceRequest, $service, $slotDay, $slotTime);
             }
 
@@ -170,7 +170,7 @@ class SiteRequestController extends Controller
         });
 
         $token = $request->validated('envio');
-        $slotLabel = $slotDay === null ? null : ucfirst($slotDay->locale('pt_BR')->isoFormat('dddd, DD/MM')).' às '.$slotTime;
+        $slotLabel = $slotDay === null ? null : ucfirst($slotDay->settings(['locale' => 'pt_BR'])->isoFormat('dddd, DD/MM')).' às '.$slotTime;
 
         try {
             if (! is_string($token)) {

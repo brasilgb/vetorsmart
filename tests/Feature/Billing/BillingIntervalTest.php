@@ -22,7 +22,7 @@ use Inertia\Testing\AssertableInertia;
 
 /**
  * Billing cycles of BILLING-01.1 with the provisional prices written by the migration (monthly R$ 139,90, semiannual
- * R$ 719,40, annual R$ 1.318,80, three users included, R$ 19,90 per extra user). Efí is always Http::fake.
+ * R$ 719,40, annual R$ 1.318,80, one user in Profissional). Efí is always Http::fake.
  */
 beforeEach(function () {
     enableBillingEnforcement();
@@ -65,7 +65,7 @@ test('Minha Assinatura shows the three cycles with total, monthly equivalent and
             ->where('offer.cycles.2.total', 'R$ 1.318,80')
             ->where('offer.cycles.2.monthly_equivalent', 'R$ 109,90')
             ->where('offer.cycles.2.savings_percent', 21)
-            ->where('offer.included_users', 3)
+            ->where('offer.included_users', 1)
             ->where('subscription.next_charge.total', 'R$ 139,90'));
 });
 
@@ -85,6 +85,7 @@ test('contracting a cycle charges its total for its number of months', function 
 ]);
 
 test('contracted additional seats are charged per month of the cycle; registered users do not change the amount', function () {
+    $this->subscription->forceFill(['plan_id' => Plan::team()->id])->save();
     $this->actingAs($this->owner)->post('/assinatura/vagas', ['extra_seats' => 2])->assertRedirect('/assinatura');
     addMembers($this->tenant, 2, MembershipStatus::Inactive);
 
@@ -94,8 +95,8 @@ test('contracted additional seats are charged per month of the cycle; registered
 
     expect($charge->extra_users)->toBe(2)
         ->and($charge->extra_users_amount_cents)->toBe(2 * 1990 * 6)
-        ->and($charge->base_amount_cents)->toBe(71940)
-        ->and($charge->amount_cents)->toBe(71940 + 23880);
+        ->and($charge->base_amount_cents)->toBe(113940)
+        ->and($charge->amount_cents)->toBe(113940 + 23880);
 });
 
 test('the contracted price is frozen: a later plan increase does not change the renewal', function () {
@@ -103,7 +104,7 @@ test('the contracted price is frozen: a later plan increase does not change the 
     $charge = app(ChargeService::class)->openFor($this->subscription, PaymentMethod::Pix);
     payCharge($charge);
 
-    Plan::main()->forceFill(['price_cents' => 15990])->save();
+    Plan::professional()->forceFill(['price_cents' => 15990])->save();
     $this->travelTo($charge->period_end->copy()->subDays(3));
     app(BillingCycle::class)->run();
 
@@ -114,7 +115,7 @@ test('the contracted price is frozen: a later plan increase does not change the 
 });
 
 test('a promotion valid at contracting becomes the contract discount until its end date', function () {
-    Plan::main()->forceFill(['promotional_discount_percent' => 10, 'promotional_until' => now()->addMonth()])->save();
+    Plan::professional()->forceFill(['promotional_discount_percent' => 10, 'promotional_until' => now()->addMonth()])->save();
 
     $charge = app(ChargeService::class)->openFor($this->subscription, PaymentMethod::Pix);
 
@@ -187,14 +188,14 @@ test('no charge is issued in production while the prices are not approved', func
 
 test('the RootAdmin changes the prices with an audit of previous and new values, and a price change withdraws the approval', function () {
     $root = User::factory()->rootAdmin()->create();
-    Plan::main()->forceFill(['prices_approved_at' => now()])->save();
+    Plan::professional()->forceFill(['prices_approved_at' => now()])->save();
 
-    $this->actingAs($root)->patch('/rootadmin/financeiro/plano', [
-        'name' => 'VetorSmart Completo', 'price' => '149.90', 'semiannual_price' => '719.40', 'annual_price' => '1318.80',
-        'trial_days' => 14, 'included_users' => 3, 'extra_user_price' => '19.90', 'promotional_discount_percent' => 0, 'prices_approved' => true,
+    $this->actingAs($root)->patch('/rootadmin/financeiro/planos/profissional', [
+        'name' => 'Profissional', 'price' => '149.90', 'semiannual_price' => '719.40', 'annual_price' => '1318.80',
+        'trial_days' => 14, 'included_users' => 1, 'extra_user_price' => '', 'promotional_discount_percent' => 0, 'prices_approved' => true,
     ])->assertRedirect();
 
-    $plan = Plan::main();
+    $plan = Plan::professional();
     $audit = AuditLog::query()->where('action', 'billing.plan_updated')->sole();
 
     expect($plan->price_cents)->toBe(14990)
@@ -205,7 +206,7 @@ test('the RootAdmin changes the prices with an audit of previous and new values,
 test('the promotional discount is limited to 90 percent', function () {
     $root = User::factory()->rootAdmin()->create();
 
-    $this->actingAs($root)->patch('/rootadmin/financeiro/plano', ['name' => 'VetorSmart Completo', 'trial_days' => 14, 'promotional_discount_percent' => 95])
+    $this->actingAs($root)->patch('/rootadmin/financeiro/planos/profissional', ['name' => 'Profissional', 'trial_days' => 14, 'promotional_discount_percent' => 95])
         ->assertSessionHasErrors(['promotional_discount_percent' => 'O desconto promocional vai até 90%.']);
 });
 

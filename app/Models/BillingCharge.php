@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $tenant_id
  * @property int $subscription_id
+ * @property int|null $plan_id
  * @property Carbon $period_start
  * @property Carbon $period_end
  * @property BillingInterval $billing_interval
@@ -39,6 +40,7 @@ use Illuminate\Support\Carbon;
  * @property int $issue_attempts
  * @property string|null $last_error
  * @property Subscription $subscription
+ * @property Plan|null $plan
  * @property Tenant $tenant
  */
 class BillingCharge extends Model
@@ -56,6 +58,16 @@ class BillingCharge extends Model
     public function subscription(): BelongsTo
     {
         return $this->belongsTo(Subscription::class);
+    }
+
+    /**
+     * The plan this charge is for.
+     *
+     * @return BelongsTo<Plan, $this>
+     */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
     }
 
     /**

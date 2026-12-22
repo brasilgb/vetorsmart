@@ -1017,7 +1017,7 @@ test('the panel shows the standard address of the assistant when the company has
 });
 
 test('a provider classification consumes AI credits of the company', function () {
-    Plan::main()->forceFill(['ai_monthly_credits' => 100])->save();
+    Plan::query()->update(['ai_monthly_credits' => 100]);
     app(SubscriptionService::class)->startTrial($this->tenant, BillingSource::System);
     fakeAssistantProvider(['intent' => 'select_service', 'service_index' => 1]);
     startAssistant();
@@ -1032,7 +1032,7 @@ test('a provider classification consumes AI credits of the company', function ()
 });
 
 test('without AI credits the provider is not called and the conventional flow goes on', function () {
-    Plan::main()->forceFill(['ai_monthly_credits' => 0])->save();
+    Plan::query()->update(['ai_monthly_credits' => 0]);
     app(SubscriptionService::class)->startTrial($this->tenant, BillingSource::System);
     $provider = Mockery::mock(AssistantProvider::class);
     $provider->shouldReceive('name')->andReturn('fake');
