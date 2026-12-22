@@ -52,6 +52,7 @@ export function LandingFooter() {
                             <li><Link href={login()} className={linkClass}>Entrar</Link></li>
                             <li><Link href={register()} className={linkClass}>Criar conta</Link></li>
                             <li><a href="#faq" className={linkClass}>Perguntas frequentes</a></li>
+                            <li><a href="#contato" className={linkClass}>Fale conosco</a></li>
                         </ul>
                     </nav>
                 </div>

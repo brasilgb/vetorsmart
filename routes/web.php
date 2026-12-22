@@ -6,6 +6,7 @@ use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\Portal\PortalController;
 use App\Http\Controllers\QuoteLinkController;
+use App\Http\Controllers\SalesContactController;
 use App\Http\Controllers\Site\AssistantController;
 use App\Http\Controllers\Site\SiteController;
 use App\Http\Controllers\Site\SiteMediaController;
@@ -67,6 +68,7 @@ Route::domain('{siteHost}')
     });
 
 Route::get('/', LandingController::class)->name('home');
+Route::post('/contato', SalesContactController::class)->middleware('throttle:sales-contact')->name('sales-contact.store');
 
 // Central sitemap and robots rules. A static public/robots.txt would take precedence over this route.
 Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('site.sitemap');

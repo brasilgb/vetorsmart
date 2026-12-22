@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Segment;
 use App\Services\Billing\PlanCatalog;
 use App\Support\Money;
+use App\Support\SalesChat;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,6 +30,7 @@ class LandingController extends Controller
                 ->values()
                 ->all(),
             'plans' => array_map($this->present(...), $catalog->offers()),
+            'chat' => SalesChat::config(),
         ]);
     }
 

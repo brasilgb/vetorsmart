@@ -6,6 +6,7 @@ use App\Http\Controllers\RootAdmin\BillingSettingsController;
 use App\Http\Controllers\RootAdmin\DashboardController;
 use App\Http\Controllers\RootAdmin\GlobalSettingsController;
 use App\Http\Controllers\RootAdmin\GrowthController;
+use App\Http\Controllers\RootAdmin\SalesContactController;
 use App\Http\Controllers\RootAdmin\SegmentController;
 use App\Http\Controllers\RootAdmin\SubscriptionController;
 use App\Http\Controllers\RootAdmin\SupportController;
@@ -51,6 +52,7 @@ Route::prefix('rootadmin')
         Route::get('crescimento', GrowthController::class)->name('growth.index');
         Route::get('crescimento/exportar', [GrowthController::class, 'export'])->middleware('throttle:10,1')->name('growth.export');
         Route::get('configuracoes', GlobalSettingsController::class)->name('settings.show');
+        Route::get('contatos', SalesContactController::class)->name('sales-contacts.index');
         Route::get('suporte', [SupportController::class, 'index'])->name('support.index');
         Route::get('suporte/exportar', [SupportController::class, 'export'])->middleware('throttle:10,1')->name('support.export');
         Route::post('suporte', [SupportController::class, 'store'])->middleware('throttle:30,1')->name('support.store');

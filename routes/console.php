@@ -53,3 +53,10 @@ Schedule::command('companies:erase-cancelled', config('platform.company_erasure.
     ->dailyAt('07:00')
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/company-erasure.log'));
+
+/*
+| Landing page contacts that did not reach the CRM (VetorLeads) are sent again, for up to seven days.
+*/
+Schedule::command('sales:send-contacts')
+    ->hourly()
+    ->withoutOverlapping();

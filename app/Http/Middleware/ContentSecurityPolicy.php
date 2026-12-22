@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\SalesChat;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
@@ -19,6 +20,12 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ContentSecurityPolicy
 {
+    /**
+     * Pages where the chat of the landing page may run: the landing itself and the ones that link to it without a full
+     * page load, because the policy in force is the one of the first page loaded.
+     */
+    private const array CHAT_ROUTES = ['home', 'login', 'register', 'password.request'];
+
     /**
      * @param  Closure(Request): (Response)  $next
      */
@@ -38,7 +45,7 @@ class ContentSecurityPolicy
         $header = $mode === 'enforce' ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only';
 
         if (! $response->headers->has($header)) {
-            $response->headers->set($header, $this->policy($nonce));
+            $response->headers->set($header, $this->policy($nonce, $request->routeIs(self::CHAT_ROUTES) ? SalesChat::origin() : null));
         }
 
         return $response;
@@ -72,7 +79,7 @@ class ContentSecurityPolicy
         return preg_match('#^https?://[^/\s]+#', $url, $match) === 1 ? $match[0] : '';
     }
 
-    private function policy(string $nonce): string
+    private function policy(string $nonce, ?string $chatOrigin): string
     {
         $directives = [
             'default-src' => "'self'",
@@ -87,6 +94,12 @@ class ContentSecurityPolicy
             'form-action' => "'self'",
             'frame-ancestors' => "'self'",
         ];
+
+        if ($chatOrigin !== null) {
+            foreach (['script-src', 'connect-src', 'img-src'] as $directive) {
+                $directives[$directive] .= ' '.$chatOrigin;
+            }
+        }
 
         // Development only: while the Vite dev server runs (public/hot exists), its origin serves the scripts, styles,
         // fonts and images, and its websocket carries the hot reload. In production there is no hot file.

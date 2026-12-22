@@ -142,6 +142,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(200)->by('site-slots-hour:'.$request->ip().'|'.$this->siteKey($request)),
         ]);
 
+        // Contact form of the landing page: enough to correct a mistake, never enough to flood the CRM.
+        RateLimiter::for('sales-contact', fn (Request $request): array => [
+            Limit::perMinute(5)->by('sales-contact:'.$request->ip()),
+            Limit::perHour(20)->by('sales-contact-hour:'.$request->ip()),
+        ]);
+
         // Request form of a public site: a few sends per visitor and company, and a ceiling per company across every
         // visitor, so the triage queue cannot be flooded from many addresses.
         RateLimiter::for('site-request', fn (Request $request): array => [
