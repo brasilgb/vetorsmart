@@ -12,6 +12,18 @@ export function statusTone(status: string): string {
 }
 
 /** Status of a request or appointment. The label is always written, so the meaning never depends on colour alone. */
-export function StatusPill({ status, label }: { status: string; label: string }) {
-    return <span className={`inline-flex w-fit items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${statusTone(status)}`}>{label}</span>;
+export function StatusPill({
+    status,
+    label,
+}: {
+    status: string;
+    label: string;
+}) {
+    return (
+        <span
+            className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${statusTone(status)}`}
+        >
+            {label}
+        </span>
+    );
 }
