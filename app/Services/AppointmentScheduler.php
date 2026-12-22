@@ -18,6 +18,7 @@ use App\Models\TenantSetting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -156,7 +157,7 @@ class AppointmentScheduler
 
     /**
      * Record what the technical visit found. The visit is done and the request goes back to triage, ready for the quote;
-     * the findings stay on the appointment and in the history.
+     * the full findings stay on the appointment, and the history keeps them up to the size of its note.
      *
      * @throws ValidationException
      */
@@ -171,7 +172,7 @@ class AppointmentScheduler
             }
 
             $appointment->forceFill(['status' => AppointmentStatus::Completed, 'visit_findings' => $findings])->save();
-            $request->transitionTo(RequestStatus::Triaged, $actor, 'Visita técnica realizada: '.$findings);
+            $request->transitionTo(RequestStatus::Triaged, $actor, Str::limit('Visita técnica realizada: '.$findings, 499, '…'));
 
             $this->auditLogger->record('appointment.visit_completed', $appointment->tenant, $appointment, [
                 'service_request_id' => $request->getKey(),

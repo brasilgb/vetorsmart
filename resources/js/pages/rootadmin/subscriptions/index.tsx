@@ -47,7 +47,7 @@ export default function SubscriptionsIndex({ filters, statuses, subscriptions, f
                         <p className="text-sm text-vs-muted">Situação financeira das empresas. A suspensão financeira é separada da suspensão administrativa.</p>
                     </div>
                     <Button asChild variant="outline" className="h-10">
-                        <Link href={billingSettings.url()}>Plano e Efí</Link>
+                        <Link href={billingSettings.url()}>Planos e Efí</Link>
                     </Button>
                 </div>
 

@@ -10,21 +10,22 @@ import { plan as savePlan, settings as saveSettings, test } from '@/routes/roota
 import { store as storePackage, update as updatePackage } from '@/routes/rootadmin/billing/packages';
 import { index as subscriptionsIndex } from '@/routes/rootadmin/subscriptions';
 
-type Plan = {
+type PlanFields = {
     name: string;
     description: string;
     price: string;
     semiannual_price: string;
     annual_price: string;
-    trial_days: number;
-    included_users: number | string;
+    trial_days: string;
+    included_users: string;
     extra_user_price: string;
-    ai_monthly_credits: number | string;
-    promotional_discount_percent: number;
+    ai_monthly_credits: string;
+    promotional_discount_percent: string;
     promotional_until: string;
     prices_approved: boolean;
-    prices_approved_at: string | null;
 };
+
+type Plan = { code: string; offered: boolean; subscriptions: number; form: PlanFields; prices_approved_at: string | null; offer: OfferCycle[] };
 
 type OfferCycle = { label: string; total: string; monthly_equivalent: string; savings_percent: number };
 
@@ -89,14 +90,84 @@ function PackageRow({ pack }: { pack: Package }) {
     );
 }
 
-export default function BillingSettings({ plan, offer, packages, settings, enforcement }: { plan: Plan; offer: OfferCycle[]; packages: Package[]; settings: Settings; enforcement: Enforcement }) {
-    const planForm = useForm({
-        ...plan,
-        included_users: String(plan.included_users),
-        ai_monthly_credits: String(plan.ai_monthly_credits),
-        trial_days: String(plan.trial_days),
-        promotional_discount_percent: String(plan.promotional_discount_percent),
-    });
+/** One plan with its own form, so saving a plan never sends the fields of another. */
+function PlanCard({ plan }: { plan: Plan }) {
+    const planForm = useForm(plan.form);
+
+    const numberField = (key: 'price' | 'semiannual_price' | 'annual_price' | 'trial_days' | 'included_users' | 'extra_user_price' | 'ai_monthly_credits' | 'promotional_discount_percent', label: string, hint?: string) => (
+        <Field id={`${plan.code}-${key}`} label={label} error={planForm.errors[key]} hint={hint}>
+            <Input id={`${plan.code}-${key}`} inputMode="decimal" value={String(planForm.data[key] ?? '')} onChange={(event) => planForm.setData(key, event.target.value)} className="h-10" />
+        </Field>
+    );
+
+    return (
+        <Card className="border-vs-border/70 shadow-sm">
+            <CardHeader>
+                <div className="flex flex-wrap items-center gap-3">
+                    <CardTitle className="text-vs-text">Plano {plan.form.name}</CardTitle>
+                    {!plan.offered && <Badge variant="outline" className="border-vs-border text-vs-muted">Fora de venda · {plan.subscriptions} contrato(s)</Badge>}
+                    {plan.form.prices_approved ? (
+                        <Badge variant="outline" className="border-emerald-600 text-emerald-700 dark:text-emerald-400">Valores aprovados{plan.prices_approved_at && ` em ${plan.prices_approved_at}`}</Badge>
+                    ) : (
+                        <Badge variant="outline" className="border-amber-500 text-amber-700 dark:text-amber-400">Valores provisórios</Badge>
+                    )}
+                </div>
+                <CardDescription>
+                    Valor total de cada ciclo, em reais. Ciclo sem valor não pode ser contratado. Contratos existentes mantêm as condições contratadas.
+                    Enquanto os valores não forem aprovados, nenhuma cobrança é emitida no ambiente de produção.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-6">
+                {plan.offer.length > 0 && (
+                    <ul className="grid gap-3 sm:grid-cols-3">
+                        {plan.offer.map((cycle) => (
+                            <li key={cycle.label} className="rounded-lg border border-vs-border/70 p-3 text-sm">
+                                <p className="font-medium text-vs-text">{cycle.label}{cycle.savings_percent > 0 && ` · −${cycle.savings_percent}%`}</p>
+                                <p className="text-vs-text">{cycle.total}</p>
+                                <p className="text-vs-muted">equivale a {cycle.monthly_equivalent}/mês</p>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <form
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        // The server may withdraw the approval (a price changed): show what it saved, not what was sent.
+                        planForm.patch(savePlan.url(plan.code), { preserveScroll: true, onSuccess: (page) => planForm.setData('prices_approved', (page.props as unknown as { plans: Plan[] }).plans.find((saved) => saved.code === plan.code)?.form.prices_approved ?? false) });
+                    }}
+                    className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+                >
+                    <Field id={`${plan.code}-name`} label="Nome" error={planForm.errors.name}>
+                        <Input id={`${plan.code}-name`} value={planForm.data.name} onChange={(event) => planForm.setData('name', event.target.value)} className="h-10" />
+                    </Field>
+                    {numberField('price', 'Mensal (R$)')}
+                    {numberField('semiannual_price', 'Semestral, total (R$)')}
+                    {numberField('annual_price', 'Anual, total (R$)')}
+                    {numberField('trial_days', 'Dias de teste')}
+                    {numberField('included_users', 'Usuários incluídos', 'Vazio: sem limite definido.')}
+                    {numberField('extra_user_price', 'Usuário adicional por mês (R$)', 'Vazio: o plano não aceita usuários adicionais.')}
+                    {numberField('ai_monthly_credits', 'Créditos de IA por mês', 'Vazio: franquia não definida e créditos não aplicados.')}
+                    {numberField('promotional_discount_percent', 'Desconto promocional (%)', 'Aplicado a novos contratos; 0 desliga.')}
+                    <Field id={`${plan.code}-promotional_until`} label="Promoção até" error={planForm.errors.promotional_until} hint="Vazio: sem data final.">
+                        <Input id={`${plan.code}-promotional_until`} type="date" value={planForm.data.promotional_until} onChange={(event) => planForm.setData('promotional_until', event.target.value)} className="h-10" />
+                    </Field>
+                    <div className="md:col-span-2 xl:col-span-3">
+                        <Field id={`${plan.code}-description`} label="Descrição" error={planForm.errors.description}>
+                            <Input id={`${plan.code}-description`} value={planForm.data.description} onChange={(event) => planForm.setData('description', event.target.value)} className="h-10" />
+                        </Field>
+                    </div>
+                    <div className="flex items-center gap-3 md:col-span-2 xl:col-span-3">
+                        <Checkbox id={`${plan.code}-prices_approved`} checked={planForm.data.prices_approved} onCheckedChange={(checked) => planForm.setData('prices_approved', checked === true)} />
+                        <Label htmlFor={`${plan.code}-prices_approved`} className="text-vs-text">Valores aprovados pelos sócios (libera cobranças em produção)</Label>
+                    </div>
+                    <div><Button type="submit" disabled={planForm.processing} className="h-10 bg-vs-blue text-white hover:bg-vs-blue-hover">Salvar plano</Button></div>
+                </form>
+            </CardContent>
+        </Card>
+    );
+}
+
+export default function BillingSettings({ plans, packages, settings, enforcement }: { plans: Plan[]; packages: Package[]; settings: Settings; enforcement: Enforcement }) {
     const packageForm = useForm<PackageForm>({ name: '', credits: '', price: '', active: true });
     const settingsForm = useForm<Record<string, string | boolean>>({
         efi_environment: settings.efi_environment,
@@ -111,12 +182,6 @@ export default function BillingSettings({ plan, offer, packages, settings, enfor
         ...Object.fromEntries(secretFields.map((field) => [field.key, ''])),
     });
 
-    const numberField = (key: 'price' | 'semiannual_price' | 'annual_price' | 'trial_days' | 'included_users' | 'extra_user_price' | 'ai_monthly_credits' | 'promotional_discount_percent', label: string, hint?: string) => (
-        <Field id={`plan-${key}`} label={label} error={planForm.errors[key]} hint={hint}>
-            <Input id={`plan-${key}`} inputMode="decimal" value={String(planForm.data[key] ?? '')} onChange={(event) => planForm.setData(key, event.target.value)} className="h-10" />
-        </Field>
-    );
-
     const settingsNumber = (key: string, label: string, min: number, max: number, hint?: string) => (
         <Field id={key} label={label} error={settingsForm.errors[key] as string | undefined} hint={hint}>
             <Input id={key} type="number" min={min} max={max} value={String(settingsForm.data[key])} onChange={(event) => settingsForm.setData(key, event.target.value)} className="h-10" />
@@ -125,13 +190,13 @@ export default function BillingSettings({ plan, offer, packages, settings, enfor
 
     return (
         <>
-            <Head title="Plano e Efí · RootAdmin" />
+            <Head title="Planos e Efí · RootAdmin" />
 
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 <div>
                     <Link href={subscriptionsIndex.url()} className="text-sm text-vs-link hover:underline">← Assinaturas</Link>
-                    <h1 className="mt-1 text-2xl font-semibold text-vs-text">Plano e cobrança</h1>
-                    <p className="text-sm text-vs-muted">Valores do plano, créditos de IA, regras de cobrança e integração com a Efí. Toda alteração fica na auditoria.</p>
+                    <h1 className="mt-1 text-2xl font-semibold text-vs-text">Planos e cobrança</h1>
+                    <p className="text-sm text-vs-muted">Valores dos planos, créditos de IA, regras de cobrança e integração com a Efí. Toda alteração fica na auditoria.</p>
                 </div>
 
                 <Card className="border-vs-border/70 shadow-sm">
@@ -161,68 +226,7 @@ export default function BillingSettings({ plan, offer, packages, settings, enfor
                     </CardContent>
                 </Card>
 
-                <Card className="border-vs-border/70 shadow-sm">
-                    <CardHeader>
-                        <div className="flex flex-wrap items-center gap-3">
-                            <CardTitle className="text-vs-text">Plano principal</CardTitle>
-                            {plan.prices_approved ? (
-                                <Badge variant="outline" className="border-emerald-600 text-emerald-700 dark:text-emerald-400">Valores aprovados{plan.prices_approved_at && ` em ${plan.prices_approved_at}`}</Badge>
-                            ) : (
-                                <Badge variant="outline" className="border-amber-500 text-amber-700 dark:text-amber-400">Valores provisórios</Badge>
-                            )}
-                        </div>
-                        <CardDescription>
-                            Valor total de cada ciclo, em reais. Ciclo sem valor não pode ser contratado. Contratos existentes mantêm as condições contratadas.
-                            Enquanto os valores não forem aprovados, nenhuma cobrança é emitida no ambiente de produção.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="grid gap-6">
-                        {offer.length > 0 && (
-                            <ul className="grid gap-3 sm:grid-cols-3">
-                                {offer.map((cycle) => (
-                                    <li key={cycle.label} className="rounded-lg border border-vs-border/70 p-3 text-sm">
-                                        <p className="font-medium text-vs-text">{cycle.label}{cycle.savings_percent > 0 && ` · −${cycle.savings_percent}%`}</p>
-                                        <p className="text-vs-text">{cycle.total}</p>
-                                        <p className="text-vs-muted">equivale a {cycle.monthly_equivalent}/mês</p>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        <form
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                // The server may withdraw the approval (a price changed): show what it saved, not what was sent.
-                                planForm.patch(savePlan.url(), { preserveScroll: true, onSuccess: (page) => planForm.setData('prices_approved', (page.props as unknown as { plan: Plan }).plan.prices_approved) });
-                            }}
-                            className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
-                        >
-                            <Field id="plan-name" label="Nome" error={planForm.errors.name}>
-                                <Input id="plan-name" value={planForm.data.name} onChange={(event) => planForm.setData('name', event.target.value)} className="h-10" />
-                            </Field>
-                            {numberField('price', 'Mensal (R$)')}
-                            {numberField('semiannual_price', 'Semestral, total (R$)')}
-                            {numberField('annual_price', 'Anual, total (R$)')}
-                            {numberField('trial_days', 'Dias de teste')}
-                            {numberField('included_users', 'Usuários incluídos', 'Vazio: sem limite definido.')}
-                            {numberField('extra_user_price', 'Usuário adicional por mês (R$)')}
-                            {numberField('ai_monthly_credits', 'Créditos de IA por mês', 'Vazio: franquia não definida e créditos não aplicados.')}
-                            {numberField('promotional_discount_percent', 'Desconto promocional (%)', 'Aplicado a novos contratos; 0 desliga.')}
-                            <Field id="plan-promotional_until" label="Promoção até" error={planForm.errors.promotional_until} hint="Vazio: sem data final.">
-                                <Input id="plan-promotional_until" type="date" value={planForm.data.promotional_until} onChange={(event) => planForm.setData('promotional_until', event.target.value)} className="h-10" />
-                            </Field>
-                            <div className="md:col-span-2 xl:col-span-3">
-                                <Field id="plan-description" label="Descrição" error={planForm.errors.description}>
-                                    <Input id="plan-description" value={planForm.data.description} onChange={(event) => planForm.setData('description', event.target.value)} className="h-10" />
-                                </Field>
-                            </div>
-                            <div className="flex items-center gap-3 md:col-span-2 xl:col-span-3">
-                                <Checkbox id="plan-prices_approved" checked={planForm.data.prices_approved} onCheckedChange={(checked) => planForm.setData('prices_approved', checked === true)} />
-                                <Label htmlFor="plan-prices_approved" className="text-vs-text">Valores aprovados pelos sócios (libera cobranças em produção)</Label>
-                            </div>
-                            <div><Button type="submit" disabled={planForm.processing} className="h-10 bg-vs-blue text-white hover:bg-vs-blue-hover">Salvar plano</Button></div>
-                        </form>
-                    </CardContent>
-                </Card>
+                {plans.map((plan) => <PlanCard key={plan.code} plan={plan} />)}
 
                 <Card className="border-vs-border/70 shadow-sm">
                     <CardHeader>

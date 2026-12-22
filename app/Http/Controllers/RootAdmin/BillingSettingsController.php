@@ -9,6 +9,7 @@ use App\Http\Requests\RootAdmin\UpdatePlanRequest;
 use App\Models\AiCreditPackage;
 use App\Models\BillingSetting;
 use App\Models\Plan;
+use App\Models\Subscription;
 use App\Services\AuditLogger;
 use App\Services\Billing\BillingEnforcement;
 use App\Services\Billing\Efi\EfiChargesClient;
@@ -23,7 +24,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The plan (three cycles, users, AI franchise, promotion and approval of the prices), the AI credit packages and the
+ * The plans (three cycles, users, AI franchise, promotion and approval of the prices), the AI credit packages and the
  * billing settings. Every change is audited with the previous and the new values, except secrets, which are
  * write-only: the screen and the audit show only whether each one is set.
  */
@@ -33,32 +34,11 @@ class BillingSettingsController extends Controller
 
     public function edit(PlanCatalog $catalog, BillingEnforcement $enforcement): Response
     {
-        $plan = Plan::main();
         $settings = BillingSetting::current();
         $base = rtrim((string) config('platform.public_url'), '/');
 
         return Inertia::render('rootadmin/billing/settings', [
-            'plan' => [
-                'name' => $plan->name,
-                'description' => $plan->description ?? '',
-                'price' => $this->reais($plan->price_cents),
-                'semiannual_price' => $this->reais($plan->semiannual_price_cents),
-                'annual_price' => $this->reais($plan->annual_price_cents),
-                'trial_days' => $plan->trial_days,
-                'included_users' => $plan->included_users ?? '',
-                'extra_user_price' => $this->reais($plan->extra_user_price_cents),
-                'ai_monthly_credits' => $plan->ai_monthly_credits ?? '',
-                'promotional_discount_percent' => $plan->promotional_discount_percent,
-                'promotional_until' => $plan->promotional_until?->format('Y-m-d') ?? '',
-                'prices_approved' => $plan->pricesApproved(),
-                'prices_approved_at' => PlatformTime::dateTime($plan->prices_approved_at),
-            ],
-            'offer' => array_map(fn (array $cycle): array => [
-                'label' => $cycle['label'],
-                'total' => $this->brl($cycle['total_cents']),
-                'monthly_equivalent' => $this->brl($cycle['monthly_equivalent_cents']),
-                'savings_percent' => $cycle['savings_percent'],
-            ], $catalog->offer($plan)['cycles']),
+            'plans' => Plan::query()->orderByDesc('active')->orderBy('included_users')->get()->map(fn (Plan $plan): array => $this->presentPlan($plan, $catalog))->all(),
             'enforcement' => [
                 'active' => $enforcement->active(),
                 'enabled_by_environment' => $enforcement->enabledByEnvironment(),
@@ -90,9 +70,8 @@ class BillingSettingsController extends Controller
         ]);
     }
 
-    public function updatePlan(UpdatePlanRequest $request, AuditLogger $auditLogger): RedirectResponse
+    public function updatePlan(UpdatePlanRequest $request, Plan $plan, AuditLogger $auditLogger): RedirectResponse
     {
-        $plan = Plan::main();
         $data = $request->validated();
         $approved = $request->boolean('prices_approved');
 
@@ -197,6 +176,39 @@ class BillingSettingsController extends Controller
         Inertia::flash('toast', ['type' => collect($results)->every(fn (string $line): bool => str_ends_with($line, ': ok')) ? 'success' : 'error', 'message' => implode(' · ', $results)]);
 
         return to_route('rootadmin.billing.edit');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentPlan(Plan $plan, PlanCatalog $catalog): array
+    {
+        return [
+            'code' => $plan->code,
+            'offered' => $plan->active,
+            'subscriptions' => Subscription::query()->where('plan_id', $plan->getKey())->count(),
+            'form' => [
+                'name' => $plan->name,
+                'description' => $plan->description ?? '',
+                'price' => $this->reais($plan->price_cents),
+                'semiannual_price' => $this->reais($plan->semiannual_price_cents),
+                'annual_price' => $this->reais($plan->annual_price_cents),
+                'trial_days' => (string) $plan->trial_days,
+                'included_users' => (string) $plan->included_users,
+                'extra_user_price' => $this->reais($plan->extra_user_price_cents),
+                'ai_monthly_credits' => (string) $plan->ai_monthly_credits,
+                'promotional_discount_percent' => (string) $plan->promotional_discount_percent,
+                'promotional_until' => $plan->promotional_until?->format('Y-m-d') ?? '',
+                'prices_approved' => $plan->pricesApproved(),
+            ],
+            'prices_approved_at' => PlatformTime::dateTime($plan->prices_approved_at),
+            'offer' => array_map(fn (array $cycle): array => [
+                'label' => $cycle['label'],
+                'total' => $this->brl($cycle['total_cents']),
+                'monthly_equivalent' => $this->brl($cycle['monthly_equivalent_cents']),
+                'savings_percent' => $cycle['savings_percent'],
+            ], $catalog->offer($plan)['cycles']),
+        ];
     }
 
     private function fillPackage(AiCreditPackage $package, SaveAiCreditPackageRequest $request): void

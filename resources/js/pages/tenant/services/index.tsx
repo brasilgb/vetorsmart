@@ -74,7 +74,7 @@ export default function ServicesIndex({ filters, categories, services }: Props) 
                 {services.data.length === 0 ? (
                     <EmptyState>Nenhum serviço encontrado. {canManage ? 'Cadastre o primeiro serviço para começar.' : ''}</EmptyState>
                 ) : (
-                    <Card className="overflow-hidden border-vs-border/70 shadow-sm">
+                    <Card className="gap-0 overflow-hidden border-vs-border/70 py-0 shadow-sm">
                         <div className="overflow-x-auto">
                             <table className="w-full min-w-[720px] text-left text-sm">
                                 <thead className="bg-vs-surface text-vs-muted">

@@ -46,7 +46,7 @@ test('a public registration starts the 14-day trial of the main plan', function 
     $subscription = Subscription::query()->firstOrFail();
 
     expect($subscription->status)->toBe(SubscriptionStatus::Trialing)
-        ->and($subscription->plan->code)->toBe(Plan::MAIN)
+        ->and($subscription->plan->code)->toBe(Plan::PROFESSIONAL)
         ->and((int) round(now()->diffInDays($subscription->trial_ends_at)))->toBe(14)
         ->and($subscription->events()->value('type'))->toBe('trial_started');
 });

@@ -8,7 +8,6 @@ use App\Enums\PaymentMethod;
 use App\Enums\SubscriptionStatus;
 use App\Models\BillingCharge;
 use App\Models\BillingSetting;
-use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -76,6 +75,7 @@ class ChargeService
             $charge->forceFill([
                 'tenant_id' => $subscription->tenant_id,
                 'subscription_id' => $subscription->getKey(),
+                'plan_id' => $subscription->billingPlan()->getKey(),
                 'period_start' => $start,
                 'period_end' => $start->copy()->addMonths($quote['months']),
                 'billing_interval' => $quote['interval'],
@@ -110,7 +110,7 @@ class ChargeService
             return $charge;
         }
 
-        if (BillingSetting::current()->isProduction() && ! Plan::main()->pricesApproved()) {
+        if (BillingSetting::current()->isProduction() && ! ($charge->plan ?? $charge->subscription->plan)->pricesApproved()) {
             $charge->forceFill(['last_error' => 'Valores comerciais ainda não aprovados: nenhuma cobrança real é emitida.'])->save();
 
             return $charge;

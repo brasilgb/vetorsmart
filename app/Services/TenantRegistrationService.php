@@ -7,6 +7,7 @@ use App\Enums\MembershipStatus;
 use App\Enums\TenantRole;
 use App\Enums\TenantStatus;
 use App\Enums\UserStatus;
+use App\Models\Plan;
 use App\Models\Tenant;
 use App\Models\TenantSetting;
 use App\Models\TenantUser;
@@ -30,7 +31,7 @@ final class TenantRegistrationService
     ) {}
 
     /**
-     * @param  array{company_name: string, segment_id: int, name: string, email: string, password: string}  $data
+     * @param  array{company_name: string, segment_id: int, name: string, email: string, password: string, plan_code?: string|null}  $data
      */
     public function register(array $data): User
     {
@@ -61,8 +62,9 @@ final class TenantRegistrationService
             // The company's public subdomain, derived from its name and unique across the platform.
             $this->subdomains->assign($tenant);
 
-            // Every new company starts with the trial of the main plan.
-            $this->subscriptions->startTrial($tenant, BillingSource::Company, $user);
+            // Every new company starts with the trial of the plan chosen on the sales page, or of the smallest one.
+            $plan = Plan::offered()->firstWhere('code', $data['plan_code'] ?? Plan::PROFESSIONAL);
+            $this->subscriptions->startTrial($tenant, BillingSource::Company, $user, $plan);
 
             $this->auditLogger->record('tenant.created', $tenant, $tenant, [
                 'segment_id' => $tenant->segment_id,

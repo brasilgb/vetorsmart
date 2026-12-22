@@ -25,7 +25,7 @@ type Purchase = { id: number; tenant: string; subscription_id: number | null; pa
 type Props = {
     period: string;
     provider: string;
-    franchise: number | null;
+    franchises: { plan: string; credits: number | null }[];
     costConfigured: boolean;
     totals: { assistant_enabled: number; messages: number; provider_calls: number; provider_failures: number; tokens: number; credits_consumed: number };
     rows: Row[];
@@ -44,7 +44,7 @@ function Metric({ label, value }: { label: string; value: number | string }) {
 }
 
 /** Real usage of the virtual attendant and AI credits per company in the current month. Read-only. */
-export default function AiIndex({ period, provider, franchise, costConfigured, totals, rows, purchases }: Props) {
+export default function AiIndex({ period, provider, franchises, costConfigured, totals, rows, purchases }: Props) {
     return (
         <>
             <Head title="IA e Créditos · RootAdmin" />
@@ -70,12 +70,12 @@ export default function AiIndex({ period, provider, franchise, costConfigured, t
                 <Card className="border-vs-border/70 shadow-sm">
                     <CardHeader>
                         <CardTitle className="text-vs-text">Configuração</CardTitle>
-                        <CardDescription>Somente leitura. Franquia e pacotes são definidos em “Plano e Efí”.</CardDescription>
+                        <CardDescription>Somente leitura. Franquia e pacotes são definidos em “Planos e Efí”.</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <dl className="grid gap-4 text-sm sm:grid-cols-3">
                             <div><dt className="text-vs-muted">Provedor de IA</dt><dd className="font-medium text-vs-text">{provider === 'none' ? 'Nenhum (só o fluxo determinístico)' : provider}</dd></div>
-                            <div><dt className="text-vs-muted">Franquia mensal do plano</dt><dd className="font-medium text-vs-text">{franchise === null ? 'Não definida (créditos não aplicados)' : `${number.format(franchise)} créditos`}</dd></div>
+                            <div><dt className="text-vs-muted">Franquia mensal por plano</dt><dd className="font-medium text-vs-text">{franchises.map(({ plan, credits }) => `${plan}: ${credits === null ? 'não definida' : `${number.format(credits)} créditos`}`).join(' · ')}</dd></div>
                             <div><dt className="text-vs-muted">Custo estimado</dt><dd className="font-medium text-vs-text">{costConfigured ? 'Calculado pelo preço configurado' : 'Indisponível: sem preço do provedor cadastrado'}</dd></div>
                         </dl>
                     </CardContent>

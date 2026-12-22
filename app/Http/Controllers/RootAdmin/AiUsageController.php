@@ -80,7 +80,7 @@ class AiUsageController extends Controller
         return Inertia::render('rootadmin/ai/index', [
             'period' => $monthStart->format('m/Y'),
             'provider' => (string) config('assistant.provider'),
-            'franchise' => Plan::main()->ai_monthly_credits,
+            'franchises' => Plan::offered()->map(fn (Plan $plan): array => ['plan' => $plan->name, 'credits' => $plan->ai_monthly_credits])->all(),
             'costConfigured' => config('assistant.cost_per_million_tokens_cents') !== [],
             'totals' => [
                 'assistant_enabled' => $real->where('assistant_enabled', true)->count(),

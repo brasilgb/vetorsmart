@@ -5,7 +5,7 @@ namespace App\Http\Requests\RootAdmin;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Commercial parameters of the main plan. Amounts arrive in reais (e.g. 139.90) and are stored in cents. Each cycle
+ * Commercial parameters of a plan. Amounts arrive in reais (e.g. 139.90) and are stored in cents. Each cycle
  * has its own total price; an empty cycle cannot be contracted. prices_approved marks the prices as approved by the
  * partners, which is required to issue charges in the production environment.
  */

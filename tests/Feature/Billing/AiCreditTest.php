@@ -27,7 +27,7 @@ use Inertia\Testing\AssertableInertia;
 beforeEach(function () {
     enableBillingEnforcement();
     Notification::fake();
-    Plan::main()->forceFill(['ai_monthly_credits' => 100])->save();
+    Plan::professional()->forceFill(['ai_monthly_credits' => 100])->save();
     BillingSetting::current()->forceFill(['ai_tokens_per_credit' => 1000, 'ai_low_balance_percent' => 20])->save();
 
     $this->tenant = Tenant::factory()->create();
@@ -110,7 +110,7 @@ test('without balance paid AI operations are blocked, and the excess of the last
 });
 
 test('credits are not enforced while the plan has no franchise; consumption is still recorded', function () {
-    Plan::main()->forceFill(['ai_monthly_credits' => null])->save();
+    Plan::professional()->forceFill(['ai_monthly_credits' => null])->save();
 
     $entry = consume($this->tenant, 'a', 50_000);
 

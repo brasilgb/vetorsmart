@@ -147,6 +147,7 @@ Route::middleware(['auth', 'tenant.resolve'])->group(function () {
     Route::post('suporte/{ticket}/respostas', [SupportController::class, 'reply'])->whereNumber('ticket')->middleware('throttle:30,1')->name('tenant.support.reply');
     Route::post('assinatura/contratar', [SubscriptionController::class, 'contract'])->middleware('throttle:10,1')->name('tenant.subscription.contract');
     Route::post('assinatura/ciclo', [SubscriptionController::class, 'interval'])->middleware('throttle:10,1')->name('tenant.subscription.interval');
+    Route::post('assinatura/plano', [SubscriptionController::class, 'plan'])->middleware('throttle:10,1')->name('tenant.subscription.plan');
     Route::post('assinatura/vagas', [SubscriptionController::class, 'seats'])->middleware('throttle:10,1')->name('tenant.subscription.seats');
     Route::post('assinatura/creditos-ia', [SubscriptionController::class, 'buyCredits'])->middleware('throttle:10,1')->name('tenant.subscription.credits');
     Route::post('assinatura/cancelar', [SubscriptionController::class, 'cancel'])->name('tenant.subscription.cancel');
