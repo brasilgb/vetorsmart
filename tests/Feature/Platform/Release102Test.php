@@ -14,7 +14,7 @@ use Tests\Support\VisitorSite;
 
 /*
 | RELEASE-10.2: homologation companies are never indexable and are labelled as test data; the Content Security
-| Policy starts in report-only mode; conversation retention runs as a simulation; the request summary keeps the
+| Policy starts in report-only mode; conversation retention runs every day; the request summary keeps the
 | conversation in the order it happened.
 */
 
@@ -193,13 +193,14 @@ test('the retention routine reports per company and removes nothing by default',
         ->and(AssistantMessage::query()->count())->toBe(3);
 });
 
-test('removal is refused until it is enabled, and then respects the company filter', function () {
+test('removal is refused while it is turned off, and then respects the company filter', function () {
     $first = VisitorSite::publish($this, 'Clima Real', 'clima-real');
     $second = VisitorSite::publish($this, 'Frio Bom', 'frio-bom');
 
     expiredConversation($first['tenant'], 'a');
     expiredConversation($second['tenant'], 'c');
 
+    config(['assistant.retention_deletion_enabled' => false]);
     $this->artisan('assistant:purge', ['--execute' => true])->assertFailed();
     expect(AssistantConversation::query()->count())->toBe(2);
 
@@ -212,11 +213,11 @@ test('removal is refused until it is enabled, and then respects the company filt
         ->and(AssistantMessage::query()->count())->toBe(1);
 });
 
-test('the retention routine is scheduled daily as a simulation', function () {
+test('the retention routine is scheduled daily and removes what expired', function () {
     $events = collect(app(Schedule::class)->events())
         ->filter(fn ($event): bool => str_contains((string) $event->command, 'assistant:purge'));
 
     expect($events)->toHaveCount(1)
         ->and($events->first()->expression)->toBe('30 6 * * *')
-        ->and((string) $events->first()->command)->not->toContain('--execute');
+        ->and((string) $events->first()->command)->toContain('--execute');
 });

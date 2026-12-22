@@ -143,6 +143,22 @@ return [
     'billing_enforcement_enabled' => env('PLATFORM_BILLING_ENFORCEMENT_ENABLED', false) === true,
 
     /*
+    |--------------------------------------------------------------------------
+    | Erasure of cancelled companies
+    |--------------------------------------------------------------------------
+    |
+    | days: how long after the cancellation the data is erased. notice_days: how long before that the owners are warned.
+    | Off by default, because it cannot be undone and what must be kept by law has to be confirmed first. While it is off
+    | the daily companies:erase-cancelled only reports. Even when on, it only acts while billing is in force.
+    |
+    */
+    'company_erasure' => [
+        'enabled' => env('PLATFORM_COMPANY_ERASURE', false) === true,
+        'days' => (int) env('PLATFORM_COMPANY_ERASURE_DAYS', 90),
+        'notice_days' => (int) env('PLATFORM_COMPANY_ERASURE_NOTICE_DAYS', 15),
+    ],
+
+    /*
     | Password of the fictitious demonstration accounts created by VetorSmartDemoSeeder (local and testing only). Set
     | it in the local .env; it is never committed. Without it the seeder refuses to run.
     */

@@ -85,7 +85,7 @@ const features: Feature[] = [
         tile: 'bg-indigo-50 text-indigo-700',
         items: [
             { label: 'Versão web responsiva', status: 'available' },
-            { label: 'Aplicativo e PWA', status: 'soon' },
+            { label: 'App de campo para a equipe, com check-in sem internet', status: 'available' },
         ],
     },
 ];

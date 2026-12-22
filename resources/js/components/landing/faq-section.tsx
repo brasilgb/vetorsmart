@@ -4,9 +4,9 @@ import type { LandingOffer } from './pricing-section';
 
 const faqs = (plans: LandingOffer[]) => [
     { q: 'Para quem é o VetorSmart?', a: 'Para prestadores de serviços, autônomos, técnicos especializados e pequenas empresas que precisam de presença digital profissional e de uma operação organizada, sem complicação técnica.' },
-    { q: 'Preciso instalar algum programa?', a: 'Não. O VetorSmart funciona no navegador do celular, do tablet ou do computador. O aplicativo para celular ainda está em desenvolvimento.' },
+    { q: 'Preciso instalar algum programa?', a: 'Não. O VetorSmart funciona no navegador do celular, do tablet ou do computador. A equipe de campo também pode instalar o app na tela inicial do celular, direto do navegador, e registrar check-in e check-out sem internet. No iPhone, os registros pendentes são enviados com o app aberto.' },
     { q: 'O que já está disponível hoje?', a: 'Cadastro de empresa, painel com indicadores operacionais, clientes, serviços, profissionais, equipe e permissões, solicitações de serviço, propostas com aprovação por link, agenda com reserva de horário, lembretes de atendimento, o painel Meu Crescimento, pedido de avaliação no Google, o Meu Site com publicação e domínio próprio e o atendimento virtual no site, com agendamento e passagem para um atendente.' },
-    { q: 'O que ainda está em desenvolvimento?', a: 'A interpretação das mensagens por modelo de IA, o atendimento automático pelo WhatsApp e o aplicativo. Cada um aparece com a indicação do estágio atual.' },
+    { q: 'O que ainda está em desenvolvimento?', a: 'A interpretação das mensagens por modelo de IA e o atendimento automático pelo WhatsApp. Cada um aparece com a indicação do estágio atual.' },
     { q: 'Preciso informar CNPJ, endereço ou cartão para começar?', a: 'Não. O cadastro pede somente o nome da empresa, o segmento e os dados do responsável. Os demais dados podem ser preenchidos depois.' },
     {
         q: 'Como funciona o período de teste?',

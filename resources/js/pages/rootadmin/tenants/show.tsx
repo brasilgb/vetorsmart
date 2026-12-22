@@ -23,6 +23,7 @@ type Props = {
         status: string;
         created_at: string | null;
         document: string | null;
+        data_erased_at: string | null;
         email: string | null;
         phone: string | null;
         timezone: string;
@@ -57,6 +58,7 @@ const roleLabel: Record<string, string> = { owner: 'Proprietário', admin: 'Admi
 const actionLabel: Record<string, string> = {
     'tenant.suspended': 'Empresa suspensa',
     'tenant.activated': 'Empresa ativada',
+    'platform.company_erased': 'Dados da empresa apagados após o cancelamento',
 };
 
 export default function TenantShow({ tenant, settings, operations, history, users, subscription, support }: Props) {
@@ -104,6 +106,7 @@ export default function TenantShow({ tenant, settings, operations, history, user
                         <CardContent className="grid gap-2 text-sm">
                             <Info label="Identificador (slug)" value={tenant.slug} />
                             <Info label="Responsável" value={tenant.owner ? `${tenant.owner.name} · ${tenant.owner.email}` : '—'} />
+                            {tenant.data_erased_at && <Info label="Dados apagados em" value={tenant.data_erased_at} />}
                             <Info label="Documento" value={tenant.document ?? 'Não informado'} />
                             <Info label="E-mail" value={tenant.email ?? 'Não informado'} />
                             <Info label="Telefone" value={tenant.phone ?? 'Não informado'} />

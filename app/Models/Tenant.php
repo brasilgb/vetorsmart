@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -29,6 +30,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property TenantStatus $status
  * @property bool $is_homolog
  * @property string $timezone
+ * @property Carbon|null $erasure_notified_at
+ * @property Carbon|null $data_erased_at
+ * @property string|null $retained_document
  */
 #[Fillable(['uuid', 'name', 'slug', 'document', 'email', 'phone', 'segment_id', 'status', 'timezone'])]
 class Tenant extends Model
@@ -139,6 +143,8 @@ class Tenant extends Model
         return [
             'status' => TenantStatus::class,
             'is_homolog' => 'boolean',
+            'erasure_notified_at' => 'datetime',
+            'data_erased_at' => 'datetime',
         ];
     }
 }

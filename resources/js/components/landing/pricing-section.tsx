@@ -36,7 +36,7 @@ const items: PlanItem[] = [
     { label: 'Painel Meu Crescimento', status: 'available' },
     { label: 'Acesso responsivo no celular, tablet e computador', status: 'available' },
     { label: 'Interpretação por modelo de IA', status: 'development' },
-    { label: 'Aplicativo e PWA', status: 'soon' },
+    { label: 'App de campo para a equipe, com check-in sem internet', status: 'available' },
 ];
 
 const itemIcon: Record<CapabilityStatus, { icon: LucideIcon; className: string; label: string }> = {

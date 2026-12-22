@@ -26,6 +26,7 @@ use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\PlanChangeService;
 use App\Services\Billing\SeatService;
 use App\Services\Billing\SubscriptionService;
+use App\Services\Tenancy\CancelledCompanyErasure;
 use App\Services\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -256,6 +257,7 @@ class SubscriptionController extends Controller
             'trial_days_left' => $subscription->trialDaysLeft(),
             'payment_method' => $subscription->payment_method?->value,
             'cancel_at_period_end' => $subscription->cancel_at_period_end,
+            'data_erased_on' => ($erasure = app(CancelledCompanyErasure::class))->inForce() && ($erasedOn = $erasure->dueDate($subscription)) !== null ? $tenant->toLocal($erasedOn)->format('d/m/Y') : null,
             'included_users' => $subscription->plan->included_users,
             'active_users' => $quote['active_users'] ?? null,
             'extra_seats' => $subscription->extra_seats,
