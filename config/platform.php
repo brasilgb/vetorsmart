@@ -159,6 +159,20 @@ return [
     ],
 
     /*
+    |--------------------------------------------------------------------------
+    | Retention of the landing page contacts
+    |--------------------------------------------------------------------------
+    |
+    | months: how long a contact is kept here after it was sent. While deletion is off, the daily sales:purge-contacts
+    | only reports. The copy in the CRM (VetorLeads) follows the retention set there.
+    |
+    */
+    'sales_contacts' => [
+        'retention_deletion_enabled' => env('SALES_CONTACT_RETENTION_DELETION', false) === true,
+        'retention_months' => (int) env('SALES_CONTACT_RETENTION_MONTHS', 12),
+    ],
+
+    /*
     | Password of the fictitious demonstration accounts created by VetorSmartDemoSeeder (local and testing only). Set
     | it in the local .env; it is never committed. Without it the seeder refuses to run.
     */

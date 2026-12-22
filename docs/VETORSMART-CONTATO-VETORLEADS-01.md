@@ -14,3 +14,7 @@
 | `VETORCHAT_WIDGET_KEY`  | Chave pública do chat, com 48 caracteres |
 
 No VetorLeads, cadastre o produto VetorSmart em Produtos e serviços e o produto de chat `vetorsmart` com o domínio da página de vendas. Sem as variáveis, o formulário só grava o contato e o chat não aparece.
+
+## Prazo de guarda
+
+`sales:purge-contacts` roda todo dia às 06:45 UTC e trata os contatos enviados há mais de `SALES_CONTACT_RETENTION_MONTHS` meses (12). Só informa a quantidade até que `SALES_CONTACT_RETENTION_DELETION=true` seja definido. O relatório fica em `storage/logs/sales-contact-retention.log`. A cópia no VetorLeads segue o prazo configurado lá.

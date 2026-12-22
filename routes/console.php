@@ -60,3 +60,12 @@ Schedule::command('companies:erase-cancelled', config('platform.company_erasure.
 Schedule::command('sales:send-contacts')
     ->hourly()
     ->withoutOverlapping();
+
+/*
+| Landing page contacts past their retention period. Only reports while platform.sales_contacts.retention_deletion_enabled
+| is off.
+*/
+Schedule::command('sales:purge-contacts', config('platform.sales_contacts.retention_deletion_enabled') ? ['--execute'] : [])
+    ->dailyAt('06:45')
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/sales-contact-retention.log'));

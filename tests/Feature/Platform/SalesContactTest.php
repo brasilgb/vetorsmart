@@ -89,3 +89,17 @@ test('the chat loads only on the landing page and only its origin is allowed by 
     config(['services.vetorchat.widget_key' => 'chave-errada']);
     $this->get('/')->assertInertia(fn ($page) => $page->where('chat', null));
 });
+
+test('contacts past the retention period are removed only when the deletion is on', function () {
+    $this->travelTo(now()->subMonths(13), fn () => SalesContact::create(salesContactPayload(['email' => 'antigo@exemplo.test'])));
+    $this->travelTo(now()->subMonths(11), fn () => SalesContact::create(salesContactPayload()));
+
+    config(['platform.sales_contacts.retention_deletion_enabled' => false]);
+    $this->artisan('sales:purge-contacts')->expectsOutputToContain('1 contato(s)')->assertSuccessful();
+    $this->artisan('sales:purge-contacts --execute')->assertFailed();
+    expect(SalesContact::query()->count())->toBe(2);
+
+    config(['platform.sales_contacts.retention_deletion_enabled' => true]);
+    $this->artisan('sales:purge-contacts --execute')->assertSuccessful();
+    expect(SalesContact::query()->pluck('email')->all())->toBe(['joao@exemplo.test']);
+});
