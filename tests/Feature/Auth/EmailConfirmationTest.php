@@ -33,7 +33,7 @@ beforeEach(function () {
     $this->ownership = app(EmailOwnership::class);
 });
 
-function appointmentTomorrow(Tenant $tenant): Appointment
+function appointmentDueForReminder(Tenant $tenant): Appointment
 {
     $request = ServiceRequest::factory()->create([
         'tenant_id' => $tenant->id,
@@ -50,7 +50,7 @@ function appointmentTomorrow(Tenant $tenant): Appointment
     ]), fn (Appointment $appointment) => Appointment::query()->whereKey($appointment->id)->toBase()->update(['updated_at' => now()->subDay()]));
 }
 
-function customerMails(): int
+function mailsToCustomers(): int
 {
     $count = 0;
     Notification::assertSentOnDemand(OperationalMail::class, function () use (&$count): bool {
@@ -63,7 +63,7 @@ function customerMails(): int
 }
 
 test('a company with no confirmed owner sends nothing to customers, and the reminder goes out once it is confirmed', function () {
-    $appointment = appointmentTomorrow($this->tenant);
+    $appointment = appointmentDueForReminder($this->tenant);
 
     app(OperationalNotifier::class)->requestReceived($appointment->serviceRequest, null);
     $this->artisan('appointments:remind')->assertSuccessful();
@@ -75,7 +75,7 @@ test('a company with no confirmed owner sends nothing to customers, and the remi
     $this->owner->markEmailAsVerified();
     $this->artisan('appointments:remind')->assertSuccessful();
 
-    expect($appointment->fresh()->reminder_sent_at)->not->toBeNull()->and(customerMails())->toBe(1);
+    expect($appointment->fresh()->reminder_sent_at)->not->toBeNull()->and(mailsToCustomers())->toBe(1);
 });
 
 test('accounts from before the rule keep sending to customers', function () {
@@ -85,10 +85,10 @@ test('accounts from before the rule keep sending to customers', function () {
     expect($this->owner->fresh()->email_verified_at)->toBeNull()
         ->and($this->owner->fresh()->email_verification_legacy_at)->not->toBeNull();
 
-    appointmentTomorrow($this->tenant);
+    appointmentDueForReminder($this->tenant);
     $this->artisan('appointments:remind')->assertSuccessful();
 
-    expect(customerMails())->toBe(1);
+    expect(mailsToCustomers())->toBe(1);
 });
 
 test('only an active owner counts, not another member', function () {
@@ -131,18 +131,18 @@ test('the link is sent on request, a few times at most, and confirms the address
     $this->post(route('email-confirmation.send'))->assertTooManyRequests();
     Notification::assertSentToTimes($this->owner, EmailConfirmationNotification::class, 2);
 
-    $this->get(linkPath($this->owner))->assertRedirect(route('dashboard'));
+    $this->get(confirmationPath($this->owner))->assertRedirect(route('dashboard'));
 
     expect($this->owner->fresh()->hasVerifiedEmail())->toBeTrue();
 });
 
-function linkPath(User $user): string
+function confirmationPath(User $user): string
 {
     return str(EmailConfirmationNotification::link($user))->after(config('platform.public_url'))->value();
 }
 
 test('a link confirms only for its signed-in account, address and validity', function () {
-    $link = linkPath($this->owner);
+    $link = confirmationPath($this->owner);
 
     // Not signed in, as a mail scanner would be: asks for the login and confirms nothing.
     $this->get($link)->assertRedirect(route('login'));
@@ -153,7 +153,7 @@ test('a link confirms only for its signed-in account, address and validity', fun
     $this->get($link)->assertRedirect(route('dashboard'));
     expect(User::query()->whereNotNull('email_verified_at')->count())->toBe(0);
 
-    $fresh = linkPath($this->owner);
+    $fresh = confirmationPath($this->owner);
     $this->owner->forceFill(['email' => 'outro@example.test'])->save();
     $this->get($fresh)->assertRedirect(route('dashboard'));
     expect($this->owner->fresh()->hasVerifiedEmail())->toBeFalse();
