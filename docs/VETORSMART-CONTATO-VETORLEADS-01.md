@@ -7,10 +7,10 @@
 
 ## Configuração
 
-| Variável | Uso |
-| --- | --- |
-| `VETORLEADS_URL` | Endereço do VetorLeads, com `https://` |
+| Variável                | Uso                                      |
+| ----------------------- | ---------------------------------------- |
+| `VETORLEADS_URL`        | Endereço do VetorLeads, com `https://`   |
 | `VETORLEADS_FORM_TOKEN` | Token de integração criado no VetorLeads |
-| `VETORCHAT_WIDGET_KEY` | Chave pública do chat, com 48 caracteres |
+| `VETORCHAT_WIDGET_KEY`  | Chave pública do chat, com 48 caracteres |
 
 No VetorLeads, cadastre o produto VetorSmart em Produtos e serviços e o produto de chat `vetorsmart` com o domínio da página de vendas. Sem as variáveis, o formulário só grava o contato e o chat não aparece.
