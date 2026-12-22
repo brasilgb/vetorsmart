@@ -121,6 +121,7 @@ type Props = {
     methods: { value: string; label: string }[];
     hasDocument: boolean;
     canManage: boolean;
+    mustConfirmEmail: boolean;
     billingEnforced: boolean;
 };
 
@@ -304,7 +305,7 @@ function CyclePicker({ cycles, value, onChange, disabled }: { cycles: Cycle[]; v
     );
 }
 
-export default function SubscriptionIndex({ subscription, offer, plans, charges, credits, methods, hasDocument, canManage, billingEnforced }: Props) {
+export default function SubscriptionIndex({ subscription, offer, plans, charges, credits, methods, hasDocument, canManage, mustConfirmEmail, billingEnforced }: Props) {
     const form = useForm({ method: subscription?.payment_method ?? 'pix', document: '', interval: subscription?.scheduled_interval ?? subscription?.interval ?? 'monthly' });
     const errors = form.errors as Record<string, string>;
     const intervalChanged = subscription !== null && form.data.interval !== (subscription.scheduled_interval ?? subscription.interval);
@@ -453,8 +454,13 @@ export default function SubscriptionIndex({ subscription, offer, plans, charges,
                                                 )}
                                             </div>
                                             {errors.plan && <p className="text-sm text-vs-danger">{errors.plan}</p>}
+                                            {(mustConfirmEmail || errors.email) && (
+                                                <p id="email-required" className={errors.email ? 'text-sm text-vs-danger' : 'text-sm text-vs-muted'}>
+                                                    Para gerar a cobrança, confirme seu e-mail pelo botão no topo da página.
+                                                </p>
+                                            )}
                                             <div className="flex flex-wrap gap-3">
-                                                <Button type="submit" disabled={form.processing} className="h-10 bg-vs-blue text-white hover:bg-vs-blue-hover">
+                                                <Button type="submit" disabled={form.processing || mustConfirmEmail} aria-describedby={mustConfirmEmail ? 'email-required' : undefined} className="h-10 bg-vs-blue text-white hover:bg-vs-blue-hover">
                                                     Gerar cobrança
                                                 </Button>
                                                 {intervalChanged && (
@@ -561,7 +567,7 @@ export default function SubscriptionIndex({ subscription, offer, plans, charges,
                                                                 description={`${number.format(pack.credits)} créditos por ${pack.price}, cobrados à parte da assinatura. Os créditos entram no saldo após a confirmação do pagamento e não expiram.`}
                                                                 confirmLabel="Confirmar compra"
                                                                 onConfirm={() => router.post(buyCredits.url(), { package_id: pack.id }, { preserveScroll: true })}
-                                                                trigger={<Button type="button" size="sm" variant="outline" disabled={credits.has_open_purchase}>Comprar</Button>}
+                                                                trigger={<Button type="button" size="sm" variant="outline" disabled={credits.has_open_purchase || mustConfirmEmail}>Comprar</Button>}
                                                             />
                                                         )}
                                                     </li>

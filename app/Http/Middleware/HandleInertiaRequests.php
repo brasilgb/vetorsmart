@@ -2,9 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\TenantRole;
 use App\Models\TenantNotification;
 use App\Models\TenantUser;
 use App\Models\User;
+use App\Services\EmailOwnership;
 use App\Services\Field\FieldAccess;
 use App\Services\Tenancy\TenantContext;
 use App\Services\Tenancy\TenantResolver;
@@ -50,12 +52,12 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),
-                // Legacy account (created before e-mail confirmation): the panel stays open, with a reminder to confirm.
             ],
             'tenant' => fn () => $this->activeTenant($request),
             'tenants' => fn () => $this->switchableTenants($request),
             'unreadNotifications' => fn () => $this->unreadNotifications($request),
             'fieldApp' => fn () => $this->opensFieldApp($request),
+            'emailConfirmation' => fn () => $this->emailConfirmation($request),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }
@@ -132,6 +134,21 @@ class HandleInertiaRequests extends Middleware
         $tenant = $this->activeTenant($request);
 
         return $user instanceof User && $tenant !== null && app(FieldAccess::class)->professionalFor($tenant['id'], $user) !== null;
+    }
+
+    /**
+     * Reminder to confirm the e-mail address, in the active company (see EmailOwnership).
+     *
+     * @return array{email: string|null, paused: bool}|null
+     */
+    private function emailConfirmation(Request $request): ?array
+    {
+        $user = $request->user();
+        $tenant = $this->activeTenant($request);
+
+        return $user instanceof User && $tenant !== null
+            ? app(EmailOwnership::class)->reminderFor($user, $tenant['id'], TenantRole::from($tenant['role']))
+            : null;
     }
 
     /**

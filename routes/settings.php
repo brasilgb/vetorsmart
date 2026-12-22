@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\EmailConfirmationController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Support\Facades\Route;
@@ -9,6 +10,9 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
+
+    Route::post('settings/email/confirmacao', [EmailConfirmationController::class, 'send'])->middleware('throttle:email-confirmation')->name('email-confirmation.send');
+    Route::get('settings/email/confirmar/{user}/{hash}', [EmailConfirmationController::class, 'confirm'])->whereNumber('user')->middleware('throttle:10,1')->name('email-confirmation.confirm');
 });
 
 Route::middleware(['auth'])->group(function () {

@@ -120,6 +120,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute((int) config('assistant.site_requests_per_minute', 600))->by('assistant-site:'.$this->siteKey($request)),
         ]);
 
+        // Confirmation links: enough to try again, never enough to flood an inbox.
+        RateLimiter::for('email-confirmation', fn (Request $request): array => [
+            Limit::perMinute(2)->by('email-confirmation:'.$request->user()?->getAuthIdentifier()),
+            Limit::perHour(6)->by('email-confirmation-hour:'.$request->user()?->getAuthIdentifier()),
+        ]);
+
         // New conversations of one site, across every visitor: each one is a stored record of the company.
         RateLimiter::for('assistant-start', fn (Request $request): Limit => Limit::perHour((int) config('assistant.site_conversations_per_hour', 120))->by('assistant-start:'.$this->siteKey($request)));
 
