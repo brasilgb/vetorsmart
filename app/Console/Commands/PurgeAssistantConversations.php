@@ -20,10 +20,9 @@ use Illuminate\Database\Eloquent\Builder;
  * conversation records its own retention date when it starts and stops being reachable by the visitor on that date.
  *
  * Without --execute this is a simulation: it reports, per company, what has passed its retention date and removes
- * nothing. The scheduler runs it in this mode every day. With --execute it removes the expired conversations with
- * their messages and operation records; service requests and appointments are business records and always stay.
- * Removal additionally needs ASSISTANT_RETENTION_DELETION=true, so it cannot start before the retention policy is
- * decided.
+ * nothing. With --execute, as the scheduler runs it every day, it removes the expired conversations with their
+ * messages and operation records; service requests and appointments are business records and always stay.
+ * ASSISTANT_RETENTION_DELETION=false turns the removal off and leaves only the daily report.
  */
 #[Signature('assistant:purge
     {--execute : Remove the expired conversations instead of only reporting them}
@@ -44,7 +43,7 @@ class PurgeAssistantConversations extends Command
         }
 
         if ($execute && ! config('assistant.retention_deletion_enabled')) {
-            $this->error('Exclusão desativada. Defina a política de retenção e ASSISTANT_RETENTION_DELETION=true antes de usar --execute.');
+            $this->error('Exclusão desativada por ASSISTANT_RETENTION_DELETION=false.');
 
             return self::FAILURE;
         }

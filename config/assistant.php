@@ -44,11 +44,10 @@ return [
     'default_retention_days' => 30,
 
     /*
-    | Removal of conversations past their retention date. Off by default: the daily routine only reports what has
-    | expired (simulation). Turn on only after the retention policy is decided; `assistant:purge --execute` refuses
-    | to run without it.
+    | Removal of conversations past their retention date, every day. Set ASSISTANT_RETENTION_DELETION=false to stop it:
+    | the daily routine then only reports what has expired and `assistant:purge --execute` refuses to run.
     */
-    'retention_deletion_enabled' => (bool) env('ASSISTANT_RETENTION_DELETION', false),
+    'retention_deletion_enabled' => (bool) env('ASSISTANT_RETENTION_DELETION', true),
 
     'session_cookie' => 'vs_assistant',
 

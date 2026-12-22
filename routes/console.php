@@ -9,12 +9,11 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 /*
-| Retention of visitor conversations, in simulation: every day it reports what has passed each company's retention
-| date and removes nothing. The report is appended to storage/logs/assistant-retention.log, which in production is
-| a persistent volume, so it survives container replacement.
-| Automatic removal is a separate decision (config assistant.retention_deletion_enabled and --execute).
+| Retention of visitor conversations: every day it reports and removes what has passed each company's retention date.
+| The report is appended to storage/logs/assistant-retention.log, which in production is a persistent volume, so it
+| survives container replacement. With config assistant.retention_deletion_enabled off it only reports.
 */
-Schedule::command('assistant:purge')
+Schedule::command('assistant:purge', config('assistant.retention_deletion_enabled') ? ['--execute'] : [])
     ->dailyAt('06:30')
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/assistant-retention.log'));
@@ -45,3 +44,12 @@ Schedule::command('billing:run')
     ->dailyAt('05:30')
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/billing.log'));
+
+/*
+| Data of companies cancelled past the retention period: warns the owners and then erases it. Only reports while
+| config platform.company_erasure.enabled is off. Runs after billing:run, so a payment confirmed today counts first.
+*/
+Schedule::command('companies:erase-cancelled', config('platform.company_erasure.enabled') ? ['--execute'] : [])
+    ->dailyAt('07:00')
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/company-erasure.log'));

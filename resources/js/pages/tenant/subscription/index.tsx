@@ -46,6 +46,7 @@ type Summary = {
     trial_days_left: number | null;
     payment_method: string | null;
     cancel_at_period_end: boolean;
+    data_erased_on: string | null;
     included_users: number | null;
     active_users: number | null;
     extra_seats: number;
@@ -399,6 +400,11 @@ export default function SubscriptionIndex({ subscription, offer, plans, charges,
                                 {subscription.cancel_at_period_end && (
                                     <p role="status" className="rounded-md bg-vs-surface px-3 py-2 text-sm text-vs-text">
                                         O cancelamento está agendado para o fim do período atual. O acesso continua até lá.
+                                    </p>
+                                )}
+                                {subscription.data_erased_on && (
+                                    <p role="alert" className="rounded-md bg-vs-danger-soft px-3 py-2 text-sm text-vs-danger">
+                                        Os dados da empresa serão apagados de forma definitiva a partir de {subscription.data_erased_on}. Para manter tudo, contrate novamente antes dessa data.
                                     </p>
                                 )}
                                 {subscription.status === 'suspended' && (

@@ -125,7 +125,8 @@ class TenantController extends Controller
         return Inertia::render('rootadmin/tenants/show', [
             'tenant' => [
                 ...$this->summary($tenant),
-                'document' => $tenant->document,
+                'document' => $tenant->document ?? $tenant->retained_document,
+                'data_erased_at' => $tenant->data_erased_at === null ? null : PlatformTime::dateTime($tenant->data_erased_at),
                 'email' => $tenant->email,
                 'phone' => $tenant->phone,
                 'timezone' => $tenant->timezone,
