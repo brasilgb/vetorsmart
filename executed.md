@@ -1,119 +1,127 @@
-# Execução: VETORSMART-SMTP-01 e VETORSMART-GROWTH-03.1
+# Execução: VETORSMART-SITES-01 — Sites das empresas, Portal Regional e localização automática
 
-Data: 20/11/2026, das 17:50 às 18:06 UTC. Local: VPS de produção `srv1990862`, `gateway/vetorsmart/` (branch `main`, remoto `origin` = `brasilgb/vetorsmart`).
+Data: 20/11/2026, das 19:20 às 20:30 UTC. Local: VPS `srv1990862`, `gateway/vetorsmart/` (branch `main`, remoto `origin` = `brasilgb/vetorsmart`). Relatório completo em `docs/VETORSMART-SITES-01.md`.
 
 ## Análise do correio
 
-O `correio.md` mudou desde a última execução (DEPLOY-GROWTH-03, cuja cópia está em `backups/vetorsmart_growth03_20261120_170639/correio.md`). Agora traz duas etapas: SMTP-01 e GROWTH-03.1. As duas foram executadas, e o conteúdo anterior deste arquivo foi substituído.
+O `correio.md` mudou desde a última execução, que tratou da GROWTH-03.2, do SMTP-01 e da WILDCARD-01.5 (cópia em `backups/vetorsmart_growth032_20261120_185721/correio.md`). Agora ele traz cinco frentes: sites públicos, editor "Meu site" e SEO, Portal Regional, localização automática e homologação da jornada. O conteúdo anterior deste arquivo foi substituído (cópia em `backups/vetorsmart_sites01_20261120_200309/executed.md`).
 
 ## Parecer
 
-- **SMTP-01: BLOQUEADA, sem nenhuma alteração.** O `.env` da infra-abrasil não tem o SMTP que o correio dá como configurado.
-- **GROWTH-03.1: CONCLUÍDA.** A correção do filtro Canal e o item 7 estão em produção (`514e738`), sem indisponibilidade.
+**Concluída e em produção (`fd35157`, relatório em `0eaab3c`).** Há uma pendência externa: nenhuma empresa real aderiu ao Portal Regional, então o portal foi validado com dados controlados.
 
-## 1. SMTP-01: bloqueio
+## Funcionalidades entregues
 
-- **Como o VetorSmart recebe o e-mail:**
-  - `config/mail.php` lê `MAIL_MAILER`, `MAIL_SCHEME`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` e `MAIL_FROM_NAME`.
-  - No `docker-compose.yml` da infra, os serviços `vetorsmart`, `vetorsmart-worker` e `vetorsmart-scheduler` (estes dois por `extends`) recebem só `MAIL_MAILER: ${VETORSMART_MAIL_MAILER:-log}`.
-  - As demais variáveis vêm do `.env` do app, que está com os valores de exemplo (`log`, porta 2525, remetente `hello@example.com`).
-- **O que falta:**
-  - O `.env` da infra-abrasil não tem nenhuma variável de e-mail. Só aparece `CERTBOT_EMAIL`, e não há `ABRASIL_MAIL_HOST`, `_PORT`, `_ENCRYPTION`, `_USERNAME` nem `_PASSWORD`.
-  - VetorOS e VetorLeads usam, no compose, valores padrão para host, porta e usuário (`smtp.hostinger.com`, 465/ssl, `contato@abrasilsistemas.com.br`). Para a senha, o padrão é **vazio** (`${ABRASIL_MAIL_PASSWORD:-}`).
-  - Não encontrei uma senha para transferir. A conferência do ambiente dos containers dos outros SaaS foi negada pela política de acesso a credenciais, e não insisti.
-- **Nada foi alterado:** `MAIL_MAILER` continua `log`, os serviços não foram recriados por essa etapa e a confirmação por e-mail não foi homologada.
-- **Para liberar:** grave `ABRASIL_MAIL_PASSWORD` (e, se quiser, as outras `ABRASIL_MAIL_*`) no `.env` da infra-abrasil, ou diga de onde a senha deve ser lida. Depois disso a etapa pode ser executada como está no correio.
+### Site público
+- **Cabeçalho:** logomarca ou nome; menu com Serviços, Quem somos, Onde atendemos e Contato; botão "Solicitar orçamento".
+- **Hero:** foto própria, ou ilustração padrão do segmento quando não há foto. Mostra o que a empresa faz, onde atende e o botão de orçamento.
+- **Quem somos:** apresentação, foto e diferenciais. Certificações, tempo de atuação e avaliações só aparecem com a fonte.
+- **Serviços oferecidos:** na ordem escolhida, cada um com descrição, foto e preço ou "Sob consulta". O botão abre o formulário com o serviço já escolhido, e dá para trocá-lo lá. Um serviço único tem layout próprio.
+- **Onde atendemos:** sede, municípios atendidos e modalidade (vem até nós, vamos até você ou ambos).
+- **Rodapé:** contatos, horários, região e links úteis. O endereço e o "Como chegar" só aparecem por opção da empresa; campos vazios ficam ocultos.
+- **Cores:** paletas por segmento e cor livre, escurecida automaticamente até o contraste de 4,5:1.
+- **Botão online:** "Agendar online" só quando há agenda real; senão, "Atendimento online".
 
-## 2. GROWTH-03.1: correção do filtro Canal
+### Editor "Meu site" e SEO
+- **Editor:** nove perguntas em linguagem simples, cada uma salva só a sua parte do rascunho. Há prévia no computador e no celular, e o fluxo de rascunho e publicação foi mantido.
+- **SEO:**
+  - título e descrição sugeridos, editáveis, com prévia do resultado de busca;
+  - H1 claro, canonical, Open Graph e Twitter card;
+  - JSON-LD com `areaServed` por município, horários e catálogo de serviços;
+  - o `noindex` da prévia e da homologação foi mantido.
 
-- **Defeito confirmado:** no `GrowthController` (linha 106), `byChannel()` era chamado sem o filtro de canal, enquanto `byCommercialOrigin()` o recebia.
-- **Correção (commit `514e738`):**
-  - `GrowthMetrics::byChannel()` passou a receber `?RequestOrigin $origin` e usa o mesmo `scoped()` da origem comercial: empresa, período, canal e responsável.
-  - O agrupamento em `RequestOrigin::channel()` não mudou: o registro histórico `portal` continua somado em "Site — formulário".
-  - São 2 arquivos de app (+5/−4).
-- **Teste de regressão:** novo teste em `GrowthCommercialTest`, com solicitações de painel, IA, formulário do site e portal histórico, mais uma de painel fora do período e uma de outra empresa. Ele confere:
-  - sem filtro: as duas visões somam 4, e o formulário do site soma 2 (com o portal histórico);
-  - com Painel em 30 dias: as duas visões somam 1, e a visão de canal mostra só Painel;
-  - com Painel em 90 dias (período combinado com canal): as duas somam 2, só Painel;
-  - com Formulário do site: as duas somam 1.
-  - Sem a correção, o teste falha ("4 is identical to 1").
+### Portal Regional
+- **Busca:** serviço, município e "Usar minha localização" em destaque. Categoria, nome da empresa e estado ficam em "Mais filtros", junto com "Limpar".
+- **Área atendida:** a busca considera os municípios que a empresa declarou atender. Uma empresa de Montenegro que atende Salvador do Sul aparece nessa busca.
+- **Cards:** "Sede em Montenegro, RS" e "Atende em Salvador do Sul, RS", com acesso ao site da empresa.
+- **Estados vazios:** portal sem empresas, região sem cobertura e busca sem correspondência têm mensagens e ações próprias.
 
-## 3. Revisão do item 7 (`4d13d1f`)
+### Localização automática
+- **Onde:** no portal e no formulário de orçamento.
+- **Como:** a permissão é pedida só no clique. Aparece "Encontramos Salvador do Sul, RS", com Confirmar e Escolher outro. Em caso de recusa, demora, erro ou resultado ambíguo, o visitante escolhe o município manualmente.
+- **Provedor:** Nominatim/OpenStreetMap, configurável, com limites e tratamento de falhas documentados no relatório.
+- **Privacidade:** só o código IBGE passa entre as páginas. A posição é arredondada e não fica em URLs, logs nem métricas (conferido em produção).
+- **No pedido:** o município confirmado é gravado e aparece no detalhe da solicitação. A atribuição do Portal Regional foi preservada.
 
-- **Implementação preservada sem mudanças:** 7 arquivos, +321/−13, sem migration.
-  - `ServiceRequest::traceability()` reúne Origem comercial, Canal de entrada e Atendimento.
-  - O detalhe da solicitação e o histórico da ficha do cliente mostram os três campos, e a ficha mostra também o Responsável.
-- **O que a revisão conferiu:**
-  - `attendanceRelations()` carrega só as conversas da empresa da solicitação, e `attendance()` filtra de novo por `tenant_id`;
-  - a IA sem conversa (retenção) aparece como "Atendimento virtual · conversa não disponível";
-  - o encaminhamento à equipe é reconhecido pelo motivo, pela situação ou pela resposta da equipe;
-  - as permissões (`view`) não mudaram.
-- **Validação** (MySQL 8.4 descartável):
-  - `GrowthCommercialTest` + `RequestTraceabilityTest`: 20/20;
-  - suíte completa: 889 testes, 874 aprovados, 15 pulados, 0 falhas;
-  - PHPStan 0 erros, Pint ok, `tsc` ok, `vp build` ok;
-  - `vp lint`: só 2 avisos antigos em `agenda/index.tsx`, que não foi alterado.
-- **Telas em desktop e mobile:** não foram refeitas nesta etapa. A correção não altera o front, e as telas do `4d13d1f` foram verificadas com Playwright em 1366px e 390px na execução anterior (capturas em `backups/vetorsmart_growth03_20261120_170639/evidencias/`). Em produção, os três campos foram conferidos pelos dados da página (seção 4).
+### Correção encontrada na homologação de produção
+- **Envio de imagens:** o GD da imagem Docker não tinha JPEG nem WebP, então o envio de logomarca e fotos nunca funcionou em produção (defeito vindo da WEBSITES-10). Corrigido, e o healthcheck agora recusa um container sem esses formatos.
+- **Persistência:** as imagens dos sites estavam no sistema de arquivos do container e seriam perdidas a cada deploy. Passaram para o volume persistente `volumes/vetorsmart-websites`.
 
-## 4. Publicação e homologação
+## URLs de homologação
 
-- **Intervalo de deploy:** de `00e028a` a `514e738`, só os 2 commits do escopo (10 arquivos, +365/−17). Sem migrations e sem mudança em `composer.lock`, `package.json`, `yarn.lock` ou `Dockerfile`.
-- **Integração:**
-  - push da branch `feat/growth-03-item7`;
-  - fast-forward da `main` para `514e738` e push. A `main` local e a `origin/main` estão iguais.
-- **Ponto de retorno:**
-  - as imagens em execução foram marcadas como `rollback-pre-growth031` nos três repositórios (web `9653bf0031e8`, worker `c49cd77d276d`, scheduler `cdacacb8b7ea`);
-  - a pasta `backups/vetorsmart_growth031_20261120_180143/` guarda o mysqldump (permissão 600) com o `.sha256`, as cópias do `correio.md` e do `executed.md`, e o `probe.log`.
-- **Troca sem 502** (`swap.sh` da RELEASE-10.3):
-  - `vetorsmart-10` → `vetorsmart-11` (imagem `a32521f2edda`);
-  - worker (`be9e7fd6c9c4`) e scheduler (`90745c32253c`) recriados;
-  - os três healthy;
-  - a sonda registrou **154/154 respostas 200**.
-- **Meu Crescimento na empresa #10** (`[HOMOLOG] Homologação VetorSmart`, login por HTTP):
+- **Site da empresa de teste #10:** https://homologhomologacaovetorsmart.vetorsmart.com.br/ (versão 6, `noindex`).
+- **Formulário:** https://homologhomologacaovetorsmart.vetorsmart.com.br/solicitar
+- **Portal Regional:** https://portal.vetorsmart.com.br/ (ainda sem empresas participantes).
+- **Jornada completa do portal:** validada num ambiente local com dados controlados (`portal.localhost` e `localhost`, MySQL descartável): Frio Serra (Montenegro, atende Salvador do Sul e mais 3 municípios) e Luz Vale (um serviço, sem foto).
 
-  | Consulta | Origem comercial | Canal de entrada |
-  |---|---|---|
-  | 30 dias | 2 (Não identificada 2) | 2 (Painel 1, Site — atendimento virtual 1) |
-  | 30 dias + Painel | **1** (Não identificada 1) | **1** (só Painel) |
-  | 90 dias | 2 | 2 |
-  | 90 dias + Painel | 1 | 1 (só Painel) |
-  | 90 dias + IA | 1 | 1 (só Site — atendimento virtual) |
+## Evidências (desktop e celular)
 
-  Antes da correção, 30 dias + Painel dava 1 × 2.
-- **Solicitação #5:** Origem comercial "Não identificada", Canal "Painel (registro manual)", Atendimento "Equipe", sem responsável.
-- **Ficha do cliente:** as duas solicitações do histórico mostram os campos de cada uma:
-  - #5: Não identificada · Painel · Equipe;
-  - #4: Não identificada · Site — atendimento virtual · Atendimento virtual.
-- **Saúde depois da troca:**
-  - web, worker e scheduler healthy;
-  - 0 `ERROR` ou `CRITICAL` nos logs desde 18:03;
-  - `migrate:status` sem pendências;
-  - agenda do scheduler ativa;
-  - vetorsmart.com.br, vetoros.com.br, abrasilsistemas.com.br e vetorleads.com.br respondem 200.
+| Homologação | Resultado |
+|---|---|
+| Local, dados controlados (Playwright) | **96/96** |
+| Produção, empresa #10 (Playwright) | **40/40** |
 
-## Relatório final
+- **Itens cobertos:** os 8 itens do correio.
+- **Acessibilidade:** axe WCAG 2.1 AA sem violações nas páginas públicas.
+- **Layout:** sem rolagem horizontal.
+- **Teclado:** chega a "Solicitar orçamento" na 7ª tabulação, com foco visível.
+- **Erros:** nenhum erro de JS ou de CSP.
+- **Isolamento:** a empresa B recebe 404 no pedido da #10.
+- **Arquivos:** capturas, resultados e roteiros em `backups/vetorsmart_sites01_20261120_200309/homolog/`.
+
+## Testes executados
+
+| Verificação | Resultado |
+|---|---|
+| Suíte completa (MySQL 8.4 descartável) | **905 testes: 890 aprovados, 15 pulados, 0 falhas** |
+| `SitesPortalLocationTest` (dentro da suíte) | 16 testes novos |
+| PHPStan / Pint / TypeScript / build | 0 erros / ok / ok / ok |
+
+## Migrations
+
+- **Nome:** `2026_11_20_200000_create_municipalities_and_service_areas`.
+- **Cria:** `municipalities` (5.571 municípios do IBGE) e `portal_listing_areas`.
+- **Altera:** `portal_listings.municipality_id` e `service_requests.municipality_id`.
+- **Execução:** ensaiada numa cópia do dump em rede isolada e aplicada em produção (676 ms).
+
+## SHAs publicados
 
 | Item | Valor |
 |---|---|
-| SHA anterior (produção) | `00e028a` (imagem `9653bf0031e8`, tag `rollback-pre-growth031`) |
-| SHA da correção | `514e738` |
-| SHA do item 7 integrado | `4d13d1f` (na `main`, por fast-forward) |
-| SHA em produção | `514e738` (imagem `a32521f2edda`) |
-| Migrations | nenhuma |
-| Totais observados (#10, 30 dias + Painel) | Origem 1 = Canal 1 |
-| Testes | 889 (874 aprovados, 15 pulados, 0 falhas), PHPStan 0, tsc ok, build ok |
+| SHA anterior (produção) | `d83f6b5` (imagens `rollback-pre-sites01`: web `9dc82465d089`, worker `8eba63ada926`, scheduler `a52a59daeb5d`) |
+| App | `8e0adb3` (funcionalidades), `fd35157` (GD e volume), `0eaab3c` (relatório) |
+| Infra | `e6c1da6` (volume das imagens e submódulo) |
+| Em produção | `fd35157` (web `vetorsmart-14`, imagem `df9c516b974c`; worker `cb0e0cd8fa27`; scheduler `bfc381f4e370`) |
+| Trocas | 2, sem 502: 530/530 respostas 200 em cada, VetorOS 106/106 |
+| Backup | `backups/vetorsmart_sites01_20261120_200309/` (dump com permissão 600 e `.sha256`, correio, executed, compose e sondas) |
 
-## Pendências
+## Saúde depois das mudanças
 
-1. **SMTP-01:** bloqueada até haver a senha do SMTP institucional no `.env` da infra-abrasil. O `MAIL_MAILER` continua `log`, e a confirmação por e-mail das 4 contas legadas segue sem entrega.
-2. **Dado de homologação:** a solicitação #5 continua na empresa #10. Sai com o `homolog:purge` quando quiser.
-3. **Imagens `rollback-pre-*`:** foi somada a `rollback-pre-growth031`. Nenhuma foi removida.
-4. **`correio.md` e `executed.md`:** continuam alterados localmente e sem commit.
+- **Containers:** web, worker e scheduler healthy.
+- **Banco:** `migrate:status` sem pendências.
+- **Logs:** nenhum ERROR desde a troca. O único registro do dia é o 554 do teste de SMTP das 19:05, já conhecido.
+- **Sites:** vetorsmart.com.br, portal, subdomínio da #10, vetoros.com.br, abrasilsistemas.com.br e vetorleads.com.br respondem 200.
+
+## Pendências e o que depende de validação em produção
+
+1. **Região piloto real:** depende da adesão de prestadores reais ao Portal Regional, com autorização de publicação. Com eles, falta validar em produção a busca por área atendida, o card "Atende em" e o pedido iniciado no portal aparecendo no Meu Crescimento com a origem Portal Regional. Tudo isso já está validado com dados controlados.
+2. **Sites já publicados:** só ganham a área estruturada e o novo layout de serviços depois de a empresa responder às perguntas e publicar de novo.
+3. **Endereço no site:** agora é publicado só por opção (padrão: desligado).
+4. **Geocodificação:** a instância pública do Nominatim atende o volume atual. Com crescimento, avaliar instância própria ou provedor pago.
+5. **Dados de teste na #10:**
+   - versão 6 do site;
+   - serviço 7;
+   - pedidos #7 e #8;
+   - foto em `volumes/vetorsmart-websites/10`.
+
+   Saem com `homolog:purge`.
+6. **Infra:** as alterações locais do proprietário no `docker-compose.yml` (SMTP e volumes de outros sistemas) continuam sem commit. Só a linha do volume das imagens do VetorSmart foi versionada.
+7. **Pendências anteriores sem mudança:** a entrega e o clique da confirmação do SMTP-01 seguem pendentes, porque falta uma caixa de homologação real.
 
 ## Restrições cumpridas
 
-- Cobrança, Efí e autenticação: nenhuma configuração alterada.
-- `.env`, compose, Nginx, MySQL e Redis da infra: não foram alterados.
-- E-mail e serviços dos outros sistemas: intactos.
-- Recursos temporários removidos: o MySQL descartável dos testes.
-- Nenhuma credencial neste relatório.
+- Landing comercial, cobrança, Efí e autenticação: não foram alterados.
+- Fluxos operacionais existentes (triagem, agenda, atribuição): preservados e cobertos pela suíte.
+- Nginx não foi recriado. MySQL e Redis não foram alterados. O `.env` da infra não foi alterado.
+- Recursos temporários removidos: MySQL descartável, servidor local, rede de ensaio e imagem do Playwright.
+- Nenhuma credencial em relatórios ou commits.

@@ -1,64 +1,68 @@
-# VETORSMART-SMTP-01 — Habilitar SMTP em produção
+# VetorSmart — Sites das empresas, Portal Regional e localização automática
 
-Na VPS srv1990862, configure o VetorSmart para usar o SMTP já configurado no .env da infra-abrasil. Use contato@abrasilsistemas.com.br como remetente e VetorSmart como nome de exibição.
+Trabalhe em gateway/vetorsmart. Leia o correio.md, o executed.md e os relatórios recentes de Websites, Portal, Jornada e Meu Crescimento. Confirme a versão atual e reaproveite o catálogo de serviços, o editor de sites, o fluxo de publicação, o cadastro de municípios e a atribuição comercial existentes.
 
-1. Confira o config/mail.php e o Docker Compose para identificar quais variáveis o VetorSmart usa e de qual arquivo cada serviço as recebe. Reutilize do .env da infra-abrasil o host, a porta, o esquema de conexão, o usuário e a senha. Transfira somente as variáveis de e-mail necessárias, sem exibir credenciais em comandos, saída, relatórios ou commits.
-2. Guarde uma cópia protegida da configuração atual. Troque MAIL_MAILER de log para smtp apenas no VetorSmart. Recarregue o cache de configuração e atualize os serviços do VetorSmart que consomem essas variáveis, incluindo o worker da fila. Preserve o e-mail e os serviços dos demais sistemas.
-3. Com uma conta de homologação autorizada, solicite o reenvio da confirmação. Confira o recebimento com o remetente esperado, o link no domínio do VetorSmart e a confirmação efetiva ao abri-lo. Confira os logs e a fila sem expor o conteúdo do link. Se não houver acesso à caixa de entrada, registre o envio ao SMTP e deixe o recebimento e o clique como pendentes de validação.
-4. Se a mudança causar falha operacional, restaure a configuração anterior do VetorSmart e confirme a saúde dos serviços. No relatório, registre os serviços atualizados e o resultado de cada verificação, sem incluir segredos.
+O objetivo é que o visitante encontre uma empresa que atende no seu município, confie no que vê no site e consiga solicitar o serviço certo. O assinante deve conseguir preparar e publicar esse site respondendo a perguntas simples.
 
-Mantenha as regras de verificação de e-mail. Esta etapa cobre apenas SMTP e a homologação da confirmação. O ajuste do filtro Canal e a publicação do item 7 seguem em etapa própria.
+## 1. Melhorar os sites públicos das empresas
 
+- Cabeçalho com logo ou nome da empresa, navegação para Serviços, Quem somos, Onde atendemos e Contato, e botão principal “Solicitar orçamento”.
+- Hero com foto própria da empresa, da equipe ou de um trabalho realizado. Ofereça uma imagem padrão por segmento quando faltar foto própria. Mostre o que a empresa faz, onde atende e como solicitar orçamento já na primeira tela.
+- Seção “Quem somos” com apresentação, foto opcional e diferenciais. Exiba certificações, tempo de atuação e avaliações somente quando houver informação fornecida com fonte identificável.
+- Seção “Serviços oferecidos” ligada ao catálogo. O assinante escolhe quais serviços publicar e em que ordem. Cada serviço pode ter descrição, foto e preço público ou “Sob consulta”. O botão abre o formulário com o serviço selecionado e permite trocá-lo. Valide o layout com um e com vários serviços. A quantidade de serviços é independente do número de usuários da equipe.
+- Seção “Onde atendemos” com município-base, municípios atendidos e modalidade de atendimento. Deixe claro se a empresa recebe clientes, atende no endereço do cliente ou oferece ambas as opções.
+- Rodapé com contatos públicos, horários, região e links úteis. Mostre endereço e “Como chegar” somente quando a empresa optar por publicar o endereço. Oculte campos opcionais vazios.
+- Ofereça paletas por segmento e ajuste da cor principal. Garanta contraste, foco visível, navegação por teclado e boa leitura em celular. Use “Agendar online” quando o destino realmente permitir agendar. Para o chat, use “Atendimento online”.
 
-# VETORSMART-GROWTH-03.1 — Filtro Canal e publicação do item 7
+## 2. Simplificar o editor “Meu site” e melhorar o SEO
 
-Ambiente: VPS srv1990862, projeto gateway/vetorsmart/.
-Último SHA implantado conforme o relatório: 00e028a.
-Item 7: commit local 4d13d1f na branch feat/growth-03-item7,
-no worktree /opt/infra-abrasil/gateway/vetorsmart-item7.
+Organize a edição no painel com perguntas em linguagem simples:
 
-## 1. Corrigir o filtro Canal
+1. Como sua empresa deve aparecer no site?
+2. Qual foto representa melhor seu trabalho?
+3. O que sua empresa faz e o que a diferencia?
+4. Onde fica sua empresa e em quais municípios ela atende?
+5. O cliente vai até você, você vai até o cliente ou ambos?
+6. Quais serviços você quer mostrar e em que ordem?
+7. Quais contatos, horários e endereço podem aparecer publicamente?
+8. Quais cores combinam com sua empresa?
+9. Como sua empresa deve aparecer no Google?
 
-No worktree separado, confirme o estado da branch e reproduza o defeito.
-Ao selecionar Painel (?origem=panel), Origem comercial somou 1
-solicitação e Canal de entrada somou 2.
+Sugira título e descrição com base no nome, nos serviços e na região. Permita editar os dois e mostre uma prévia do resultado de busca. Reutilize o fluxo de rascunho, prévia em desktop e celular e publicação. Preserve os dados dos sites existentes.
 
-Faça as duas visões usarem o mesmo conjunto de solicitações filtrado
-por empresa, período e canal. Confira a chamada a byChannel() no
-GrowthController e reutilize a lógica de canal já existente, inclusive
-o agrupamento dos registros históricos.
+Gere um H1 claro, título, meta description, canonical, dados de compartilhamento e dados estruturados a partir das informações públicas. Use imagens otimizadas e textos alternativos adequados. Confira canonical e sitemap quando a empresa tiver endereço padrão e subdomínio. Preserve as regras de indexação dos sites publicados e o noindex da prévia e da homologação.
 
-Adicione um teste de regressão com solicitações de canais distintos.
-Ao selecionar Painel, as duas visões devem somar 1 e a visão de canal
-deve mostrar apenas Painel. Confira também o estado sem filtro e a
-combinação dos filtros de período e canal. Faça um commit separado.
+## 3. Melhorar o Portal Regional
 
-## 2. Revisar o item 7
+- Na busca principal, destaque serviço e município. Mantenha categoria e nome da empresa em “Mais filtros”, com uma maneira clara de limpar os filtros.
+- Busque pela área atendida. Uma empresa sediada em Montenegro, RS, deve aparecer em uma busca por Salvador do Sul, RS, se declarou atender naquele município.
+- Nos resultados, mostre nome, principais serviços, cidade-base, área atendida e acesso ao site. Use rótulos como “Sede em Montenegro, RS” e “Atende em Salvador do Sul, RS”.
+- Diferencie um portal ainda sem empresas, uma região sem cobertura e uma busca sem correspondência. Em cada caso, ofereça uma ação adequada, como trocar o município, ampliar a região ou limpar os filtros.
+- Preserve a participação voluntária e a regra de listar somente empresas elegíveis com site publicado. Organize a homologação de uma região piloto com prestadores reais que tenham autorizado a publicação. Enquanto não houver essa autorização, use dados controlados em homologação e registre o que falta validar em produção.
 
-Revise o diff de 4d13d1f e preserve a implementação já feita. Confira
-Origem comercial, Canal de entrada e Atendimento no detalhe da
-solicitação e em cada solicitação do histórico da ficha do cliente.
-Valide registros antigos, IA com encaminhamento à equipe e isolamento
-entre empresas.
+## 4. Implementar localização automática
 
-Execute GrowthCommercialTest e RequestTraceabilityTest no MySQL
-isolado. Confira TypeScript, build e as duas telas em desktop e mobile.
+- Adicione “Usar minha localização” ao lado do campo Município na busca do portal e no formulário de orçamento dos sites das empresas.
+- Em HTTPS, solicite a permissão do navegador quando o visitante clicar. Mostre um estado de carregamento e mantenha a seleção manual acessível durante todo o fluxo.
+- Use geocodificação reversa para obter município e UF e associar o resultado ao cadastro oficial já usado pelo VetorSmart. Avalie a integração existente ou selecione um provedor compatível com o volume esperado. Documente limites, configuração e tratamento de falhas.
+- Mostre “Encontramos Salvador do Sul, RS” e permita confirmar ou alterar. Se houver recusa, demora, erro ou resultado ambíguo, oriente o visitante a escolher o município manualmente.
+- Ao seguir do portal para o site da empresa, mantenha o município confirmado até o formulário. O visitante pode corrigi-lo, inclusive para solicitar atendimento em outra cidade. Se o município estiver fora da área cadastrada, mostre a cobertura da empresa e permita revisar a seleção.
+- Use as coordenadas somente para identificar o município. Passe entre as páginas apenas o identificador ou o nome do município e a UF. Grave no pedido o município confirmado. Mantenha coordenadas precisas fora de URLs, logs da aplicação e métricas.
+- Preserve a atribuição do Portal Regional durante a navegação e o envio do pedido. A cidade sugerida ou confirmada serve para localização e cobertura.
 
-## 3. Publicar e homologar
+## 5. Homologar a jornada completa
 
-Atualize as referências do remoto e confira o diff entre o SHA em
-produção e a versão candidata. Publique a branch e integre os dois
-commits pelo fluxo do projeto. Se o intervalo de deploy incluir
-alterações fora deste escopo, reporte quais são antes de implantá-las.
+Valide em desktop e celular:
 
-Implante o SHA integrado pelo procedimento já usado na VPS, com ponto
-de retorno registrado. Os dois ajustes dispensam migrations novas.
+1. Localização automática em Salvador do Sul, RS, com opção de corrigir o município.
+2. Busca que encontra uma empresa sediada em Montenegro, RS, com cobertura em Salvador do Sul.
+3. Card que distingue sede de área atendida e leva ao site da empresa.
+4. Site com imagem no hero, apresentação, três serviços, área atendida, horários e rodapé.
+5. Clique em um serviço que abre o orçamento com serviço e município preenchidos e editáveis.
+6. Pedido de homologação que chega à empresa correta com o município confirmado e, quando iniciado pelo portal, aparece no Meu Crescimento com a origem comercial correspondente.
+7. Localização negada ou indisponível, busca sem resultado, site com um único serviço e empresa sem foto própria.
+8. Prévia, publicação, SEO e isolamento de edição e publicação entre empresas.
 
-Na empresa de homologação, compare os totais das duas visões com o
-mesmo período, com e sem o filtro Painel. Abra uma solicitação e a
-ficha do cliente para conferir os três campos. Verifique a saúde de
-web, worker e scheduler após a troca.
+Você está autorizado a implementar, testar, fazer commit e push e implantar pelo fluxo do projeto, dentro deste escopo. Tome as decisões técnicas de rotina e siga até a homologação. Se depender de uma credencial externa ou da adesão de uma empresa real, conclua os itens independentes e registre o bloqueio específico. Preserve a landing comercial, a cobrança e os fluxos operacionais existentes.
 
-Informe os SHAs da correção, do item 7 integrado e da versão em
-produção, os totais observados, os testes executados e qualquer
-pendência. Preserve as configurações de cobrança, Efí e autenticação.
+Ao fechar, atualize o executed.md com funcionalidades entregues, URLs de homologação, evidências em desktop e celular, testes executados, eventuais migrations, SHAs publicados e o que ainda depende de validação em produção.
