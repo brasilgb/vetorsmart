@@ -106,6 +106,7 @@ class AgendaController extends Controller
         return Inertia::render('tenant/agenda/index', [
             'view' => $view,
             'date' => $date->format('Y-m-d'),
+            'today' => CarbonImmutable::now($tenant->timezone)->format('Y-m-d'),
             'range' => ['from' => $from->format('Y-m-d'), 'to' => $to->subDay()->format('Y-m-d')],
             'appointments' => $appointments,
             'blocks' => $blocks,
