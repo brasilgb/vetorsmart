@@ -2,6 +2,18 @@
 
 return [
 
+    // Commercial CRM: receives the contacts of the landing page, server to server.
+    'vetorleads' => [
+        'url' => env('VETORLEADS_URL'),
+        'token' => env('VETORLEADS_FORM_TOKEN'),
+    ],
+
+    // Chat of the landing page (VetorChat). The key is public: it only identifies the widget.
+    'vetorchat' => [
+        'widget_key' => env('VETORCHAT_WIDGET_KEY'),
+        'script_url' => env('VETORCHAT_SCRIPT_URL', 'https://vetorleads.com.br/widget.js'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

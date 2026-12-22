@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Bell, Bot, Briefcase, Building2, CalendarDays, ClipboardList, Contact, CreditCard, Globe, KeyRound, LayoutDashboard, LayoutGrid, LifeBuoy, MessageSquare, ScrollText, Settings, Smartphone, Tag, TrendingUp, UsersRound } from 'lucide-react';
+import { Bell, Bot, Briefcase, Building2, CalendarDays, ClipboardList, Contact, CreditCard, Globe, KeyRound, LayoutDashboard, LayoutGrid, LifeBuoy, Mail, MessageSquare, ScrollText, Settings, Smartphone, Tag, TrendingUp, UsersRound } from 'lucide-react';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import {
@@ -35,6 +35,7 @@ import { index as rootadminSubscriptions } from '@/routes/rootadmin/subscription
 import { index as rootadminAi } from '@/routes/rootadmin/ai';
 import { index as rootadminWebsites } from '@/routes/rootadmin/websites';
 import { index as rootadminGrowth } from '@/routes/rootadmin/growth';
+import { index as rootadminSalesContacts } from '@/routes/rootadmin/sales-contacts';
 import { index as rootadminSupport } from '@/routes/rootadmin/support';
 import { show as rootadminSettings } from '@/routes/rootadmin/settings';
 import type { NavGroup, NavItem } from '@/types';
@@ -97,6 +98,7 @@ const rootadminNavItems: NavItem[] = [
     { title: 'Segmentos', href: segmentsIndex(), icon: Tag },
     { title: 'Usuários e Acessos', href: usersIndex(), icon: UsersRound },
     { title: 'Crescimento e SEO', href: rootadminGrowth(), icon: TrendingUp },
+    { title: 'Contatos Comerciais', href: rootadminSalesContacts(), icon: Mail },
     { title: 'Suporte', href: rootadminSupport(), icon: LifeBuoy },
     { title: 'Segurança e Auditoria', href: auditIndex(), icon: ScrollText },
     { title: 'Configurações Globais', href: rootadminSettings(), icon: Settings },
