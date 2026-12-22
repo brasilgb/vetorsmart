@@ -58,6 +58,20 @@ class ContentSecurityPolicy
         return $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
     }
 
+    /**
+     * Origin of the Vite dev server, read from the hot file; empty when it is not running.
+     */
+    private function viteDevOrigin(): string
+    {
+        if (! Vite::isRunningHot()) {
+            return '';
+        }
+
+        $url = trim((string) file_get_contents(Vite::hotFile()));
+
+        return preg_match('#^https?://[^/\s]+#', $url, $match) === 1 ? $match[0] : '';
+    }
+
     private function policy(string $nonce): string
     {
         $directives = [
@@ -73,6 +87,18 @@ class ContentSecurityPolicy
             'form-action' => "'self'",
             'frame-ancestors' => "'self'",
         ];
+
+        // Development only: while the Vite dev server runs (public/hot exists), its origin serves the scripts, styles,
+        // fonts and images, and its websocket carries the hot reload. In production there is no hot file.
+        $viteOrigin = $this->viteDevOrigin();
+
+        if ($viteOrigin !== '') {
+            foreach (['script-src', 'style-src', 'img-src', 'font-src'] as $directive) {
+                $directives[$directive] .= ' '.$viteOrigin;
+            }
+
+            $directives['connect-src'] .= ' '.$viteOrigin.' '.preg_replace('#^http#', 'ws', $viteOrigin);
+        }
 
         foreach ((array) config('csp.extra', []) as $directive => $sources) {
             $sources = trim((string) $sources);

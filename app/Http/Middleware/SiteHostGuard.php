@@ -24,6 +24,7 @@ class SiteHostGuard
         '/' => ['GET', 'HEAD'],
         '/servicos' => ['GET', 'HEAD'],
         '/solicitar' => ['GET', 'HEAD', 'POST'],
+        '/solicitar/horarios' => ['GET', 'HEAD'],
         '/sitemap.xml' => ['GET', 'HEAD'],
         '/robots.txt' => ['GET', 'HEAD'],
         '/atendimento' => ['GET', 'HEAD'],

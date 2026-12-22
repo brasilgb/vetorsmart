@@ -234,6 +234,17 @@ class ServiceRequest extends Model
     }
 
     /**
+     * Quotes of this request, newest first. Not scoped by tenant on its own: the composite foreign key keeps them in the
+     * request's company.
+     *
+     * @return HasMany<Quote, $this>
+     */
+    public function quotes(): HasMany
+    {
+        return $this->hasMany(Quote::class)->orderByDesc('number');
+    }
+
+    /**
      * Move the request to a new status along the workflow and append the history entry.
      * Refused with a validation error when the transition is not allowed.
      *

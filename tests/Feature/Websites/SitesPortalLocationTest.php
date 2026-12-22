@@ -346,7 +346,7 @@ test('Meu Site saves each question, keeps the order of the services and isolates
     $this->get('/climatizacao/frio-serra')->assertSee('midia/'.$photo['file'], false)->assertSeeInOrder(['Recarga de gás', 'Instalação de split'])->assertDontSee('Limpeza de split');
 
     // The preview on a phone frames the same draft and is never indexed.
-    $this->get('/meu-site/previa?dispositivo=celular')->assertOk()->assertSee('<iframe src="http://localhost/meu-site/previa"', false)->assertSee('noindex, nofollow', false);
+    $this->get('/meu-site/previa?dispositivo=celular')->assertOk()->assertSee('<iframe src="'.url('/meu-site/previa').'"', false)->assertSee('noindex, nofollow', false);
 
     // An operator does not edit the site.
     $operator = User::factory()->create();

@@ -5,7 +5,6 @@ use App\Models\AuditLog;
 use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
-use App\Notifications\VerifyEmailNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia;
@@ -20,20 +19,6 @@ beforeEach(function () {
     $this->tenant = Tenant::factory()->create(['name' => 'Clima Total']);
     $this->member = User::factory()->create();
     TenantUser::factory()->owner()->create(['tenant_id' => $this->tenant->id, 'user_id' => $this->member->id]);
-});
-
-test('the user list shows the e-mail confirmation state of each account', function () {
-    $legacy = User::factory()->unverified()->create(['email_verification_legacy_at' => now()]);
-    $pending = User::factory()->unverified()->create();
-    TenantUser::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $legacy->id]);
-    TenantUser::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $pending->id]);
-
-    $this->actingAs($this->root)->get('/rootadmin/users')
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('memberships.data', fn ($rows) => collect($rows)->pluck('email_state', 'user_id')->all() === [
-            $pending->id => 'pending',
-            $legacy->id => 'legacy',
-            $this->member->id => 'verified',
-        ]));
 });
 
 test('suspending an account needs a reason, closes the access in every company and is audited', function () {
@@ -64,17 +49,6 @@ test('a suspended account can be reactivated, with audit', function () {
         ->and(AuditLog::query()->where('action', 'platform.user_reactivated')->count())->toBe(1);
 });
 
-test('the confirmation link is resent only to an unconfirmed account', function () {
-    $pending = User::factory()->unverified()->create(['email_verification_legacy_at' => now()]);
-
-    $this->actingAs($this->root)->post("/rootadmin/users/{$pending->id}/reenviar-confirmacao")->assertRedirect();
-    Notification::assertSentTo($pending, VerifyEmailNotification::class);
-
-    $this->actingAs($this->root)->post("/rootadmin/users/{$this->member->id}/reenviar-confirmacao")
-        ->assertSessionHasErrors(['user' => 'Este e-mail já está confirmado.']);
-    Notification::assertNotSentTo($this->member, VerifyEmailNotification::class);
-});
-
 test('company users cannot reach the account actions nor the new screens', function (string $method, string $path) {
     $this->actingAs($this->member)->{$method}(str_replace('{user}', (string) $this->root->id, $path), ['reason' => 'Tentativa indevida'])->assertForbidden();
 
@@ -82,7 +56,6 @@ test('company users cannot reach the account actions nor the new screens', funct
 })->with([
     'suspender' => ['post', '/rootadmin/users/{user}/suspender'],
     'reativar' => ['post', '/rootadmin/users/{user}/reativar'],
-    'reenviar' => ['post', '/rootadmin/users/{user}/reenviar-confirmacao'],
     'IA e Créditos' => ['get', '/rootadmin/ia'],
     'Sites e Domínios' => ['get', '/rootadmin/sites'],
 ]);

@@ -24,7 +24,7 @@ test('settings expose defaults and read phone and timezone from the tenant recor
         ->assertJsonPath('data.phone', '1133334444')
         ->assertJsonPath('data.timezone', 'America/Sao_Paulo')
         ->assertJsonPath('data.service_modes', [])
-        ->assertJsonPath('data.confirmation_policy', 'manual');
+        ->assertJsonPath('data.confirmation_policy', 'customer_confirmation');
 });
 
 test('operational settings are saved and phone and timezone are written to the tenant', function () {

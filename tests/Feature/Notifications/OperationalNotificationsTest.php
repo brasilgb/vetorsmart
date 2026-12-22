@@ -170,13 +170,13 @@ test('an optional e-mail turned off keeps the panel notice, and the customer swi
     Notification::assertSentOnDemandTimes(OperationalMail::class, 0);
 });
 
-test('a member who has not confirmed the e-mail gets the panel notice but no e-mail', function () {
+test('a member without a confirmed e-mail gets the panel notice and the e-mail: there is no confirmation step', function () {
     $this->operator->forceFill(['email_verified_at' => null])->save();
 
     app(ServiceRequestService::class)->create($this->tenant, ['customer_id' => $this->customer->id, 'description' => 'Revisão'], null, RequestOrigin::Ai);
 
     expect(TenantNotification::query()->where('user_id', $this->operator->id)->exists())->toBeTrue();
-    Notification::assertNotSentTo($this->operator, OperationalMail::class);
+    Notification::assertSentTo($this->operator, OperationalMail::class);
 });
 
 test('a customer without an e-mail address receives nothing', function () {

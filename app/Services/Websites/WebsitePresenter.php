@@ -111,7 +111,7 @@ class WebsitePresenter
                 'status' => $domain->status->value,
                 'is_primary' => $domain->is_primary,
                 'verified_at' => $verifiedAt === null ? null : $tenant->toLocal($verifiedAt)->format('d/m/Y H:i'),
-                'dns' => $domain->status === DomainStatus::Pending ? [
+                'dns' => $domain->status !== DomainStatus::Verified ? [
                     'type' => 'TXT',
                     'name' => '_vetorsmart-verify.'.$domain->hostname,
                     'value' => $this->domains->expectedRecord($domain),

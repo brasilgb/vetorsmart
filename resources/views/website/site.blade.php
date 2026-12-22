@@ -1,5 +1,6 @@
 @php
     use App\Services\Websites\SegmentTheme;
+    use App\Support\WhatsApp;
 
     $business = $content['business_name'] ?? '';
     $seo = $content['seo'] ?? [];
@@ -11,7 +12,9 @@
     $fontStack = ($content['font'] ?? 'sans') === 'serif' ? 'Georgia, Times New Roman, serif' : 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
     $contact = $content['contact'] ?? [];
     $phoneDigits = preg_replace('/\D+/', '', (string) ($contact['phone'] ?? ''));
-    $whatsDigits = preg_replace('/\D+/', '', (string) ($contact['whatsapp'] ?? ''));
+    // Conversa direta com o prestador, com a mensagem já escrita (o visitante pode editar antes de enviar). Sem número
+    // utilizável, não há botão: o formulário continua disponível.
+    $whatsUrl = WhatsApp::url($contact['whatsapp'] ?? null, WhatsApp::SITE_VISIT_MESSAGE);
     $dayNames = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
     $hours = $content['hours'] ?? null;
     $hasHours = is_array($hours) && collect($hours)->filter()->isNotEmpty();
@@ -338,8 +341,8 @@
                         @if ($links['assistant'])
                             <a class="cta secondary" href="{{ $links['assistant'] }}">{!! $icon('chat') !!}{{ $onlineLabel }}</a>
                         @endif
-                        @if ($whatsDigits !== '')
-                            <a class="cta secondary" href="https://wa.me/{{ $whatsDigits }}" rel="noopener">Falar no WhatsApp</a>
+                        @if ($whatsUrl !== null)
+                            <a class="cta secondary" href="{{ $whatsUrl }}" rel="noopener" target="_blank">Falar no WhatsApp<span class="sr-only"> (abre o WhatsApp)</span></a>
                         @endif
                     </div>
                 </section>
@@ -478,7 +481,7 @@
                 <h3>{{ $business }}</h3>
                 <ul>
                     @if (filled($contact['phone'] ?? null))<li>{!! $icon('phone') !!}<a href="tel:+{{ str_starts_with($phoneDigits, '55') ? $phoneDigits : '55'.$phoneDigits }}">Telefone: {{ $contact['phone'] }}</a></li>@endif
-                    @if (filled($contact['whatsapp'] ?? null))<li>{!! $icon('chat') !!}<a href="https://wa.me/{{ $whatsDigits }}" rel="noopener">WhatsApp: {{ $contact['whatsapp'] }}</a></li>@endif
+                    @if ($whatsUrl !== null)<li>{!! $icon('chat') !!}<a href="{{ $whatsUrl }}" rel="noopener" target="_blank">WhatsApp: {{ $contact['whatsapp'] }}</a></li>@elseif (filled($contact['whatsapp'] ?? null))<li>{!! $icon('chat') !!}<span>WhatsApp: {{ $contact['whatsapp'] }}</span></li>@endif
                     @if (filled($contact['email'] ?? null))<li>{!! $icon('mail') !!}<a href="mailto:{{ $contact['email'] }}">E-mail: {{ $contact['email'] }}</a></li>@endif
                     @if ($fullAddress !== null)
                         <li>{!! $icon('pin') !!}<span>{{ $fullAddress }}<br><a href="{{ $mapsUrl }}" rel="noopener" target="_blank">Como chegar<span class="sr-only"> (abre o mapa em outra aba)</span></a></span></li>

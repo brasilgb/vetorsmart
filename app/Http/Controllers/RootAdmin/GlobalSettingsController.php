@@ -6,15 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\BillingSetting;
 use App\Models\Plan;
-use App\Models\User;
 use App\Services\Billing\BillingEnforcement;
 use App\Services\Billing\PlanCatalog;
+use App\Support\OutgoingMail;
 use App\Support\PlatformTime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
-use Laravel\Fortify\Features;
 
 /**
  * Configurações Globais: the parameters in force, read-only. Every item carries an explicit state:
@@ -79,10 +78,9 @@ class GlobalSettingsController extends Controller
                 [
                     'title' => 'Segurança',
                     'items' => [
-                        $this->item('Confirmação de e-mail', Features::enabled(Features::emailVerification()) ? 'Exigida' : 'Desligada', Features::enabled(Features::emailVerification()) ? 'configured' : 'disabled'),
-                        $this->item('Acesso legado sem confirmação', User::query()->whereNull('email_verified_at')->whereNotNull('email_verification_legacy_at')->count().' conta(s)', 'configured', filled(config('platform.legacy_email_grace_until')) ? 'Prazo: '.config('platform.legacy_email_grace_until').'.' : 'Sem prazo definido.'),
+                        $this->item('E-mail de boas-vindas', OutgoingMail::smtpActive() ? 'Enviado' : 'Desligado', OutgoingMail::smtpActive() ? 'configured' : 'disabled', OutgoingMail::smtpActive() ? null : 'Enviado só com SMTP ativo.'),
                         $this->item('Sessão', config('session.driver').' · '.config('session.lifetime').' min', 'configured', 'Cookie seguro: '.(config('session.secure') ? 'sim' : 'não').' · SameSite: '.(config('session.same_site') ?? 'padrão').'.'),
-                        $this->item('Limites de tentativa', 'Login 5/min · confirmação 3/min e 10/h · atendimento público '.config('assistant.public_requests_per_minute').'/min', 'configured'),
+                        $this->item('Limites de tentativa', 'Login 5/min · atendimento público '.config('assistant.public_requests_per_minute').'/min', 'configured'),
                         $this->item('Auditoria administrativa', AuditLog::query()->where('created_at', '>=', now()->subDays(30))->count().' registro(s) em 30 dias', 'configured'),
                     ],
                 ],

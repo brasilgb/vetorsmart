@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { index as agendaIndex, cancel as cancelAppointment, reschedule, slots as slotsRoute } from '@/routes/tenant/agenda';
 import { destroy as destroyBlock, store as storeBlock } from '@/routes/tenant/agenda/blocks';
 import { schedule, show as requestShow } from '@/routes/tenant/requests';
+import { ConfirmationBadge, type CustomerConfirmation } from '@/components/vetor-smart/confirmation-badge';
 
 type Appointment = {
     id: number;
@@ -24,6 +25,7 @@ type Appointment = {
     status_label: string;
     can_change: boolean;
     starts_at: string;
+    confirmation: CustomerConfirmation;
 };
 
 type Block = { id: number; date: string; time: string; ends: string; professional: string | null; reason: string | null };
@@ -149,6 +151,7 @@ export default function AgendaIndex({ view, date, range, appointments, blocks, p
                                     <p className="font-medium text-vs-text">{appointment.time}–{appointment.ends} · {appointment.service ?? 'Serviço'}</p>
                                     <p className="text-vs-muted">{appointment.customer ?? '—'} · {appointment.professional ?? '—'}</p>
                                     <p className="text-vs-muted">Situação: {appointment.status_label}</p>
+                                    <ConfirmationBadge confirmation={appointment.confirmation} />
                                     <div className="mt-2 flex flex-wrap gap-3 text-sm">
                                         <Link href={requestShow.url({ serviceRequest: appointment.request_id })} className="font-medium text-vs-link hover:underline">Abrir solicitação</Link>
                                         {appointment.can_change && (

@@ -35,6 +35,11 @@ class TenantSettingsService
             unset($settingChanges['google_review_url']);
         }
 
+        if (array_key_exists('travel_buffer_minutes', $settingChanges)) {
+            $settingChanges['settings'] = [...($setting->settings ?? []), ...($settingChanges['settings'] ?? []), TenantSetting::TRAVEL_BUFFER_SETTING => (int) $settingChanges['travel_buffer_minutes']];
+            unset($settingChanges['travel_buffer_minutes']);
+        }
+
         $setting->fill($settingChanges);
         $changedSettings = array_keys($setting->getDirty());
         $setting->save();

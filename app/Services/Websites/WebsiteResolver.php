@@ -3,13 +3,16 @@
 namespace App\Services\Websites;
 
 use App\Enums\DomainStatus;
+use App\Enums\SubscriptionStatus;
 use App\Enums\TenantStatus;
 use App\Enums\WebsiteStatus;
 use App\Models\Segment;
+use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TenantDomain;
 use App\Models\TenantWebsite;
 use App\Models\WebsiteVersion;
+use App\Services\Billing\BillingEnforcement;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -20,7 +23,7 @@ use Illuminate\Support\Facades\Cache;
  */
 class WebsiteResolver
 {
-    public function __construct(private HostnameNormalizer $normalizer, private ReservedPaths $reserved) {}
+    public function __construct(private HostnameNormalizer $normalizer, private ReservedPaths $reserved, private BillingEnforcement $enforcement) {}
 
     /**
      * The live site at /{segment}/{company}. Both slugs come from the URL only; nothing from the session or the payload.
@@ -120,16 +123,19 @@ class WebsiteResolver
             ->orderBy('id')
             ->get();
 
+        // One query for the websites and one for the blocked companies, never one per company.
+        $websites = TenantWebsite::query()->whereIn('tenant_id', $tenants->modelKeys())->get()->keyBy('tenant_id');
+        $blocked = array_flip($this->blockedTenantIds($tenants->modelKeys()));
         $sites = [];
 
         foreach ($tenants as $tenant) {
             $segment = $tenant->segment;
 
-            if ($segment === null || $this->reserved->isReserved($segment->slug)) {
+            if ($segment === null || $this->reserved->isReserved($segment->slug) || isset($blocked[$tenant->getKey()])) {
                 continue;
             }
 
-            $site = $this->liveSite($tenant);
+            $site = $this->siteOf($tenant, $websites->get($tenant->getKey()));
 
             if ($site !== null) {
                 $sites[] = $site;
@@ -144,8 +150,18 @@ class WebsiteResolver
      */
     private function liveSite(Tenant $tenant): ?array
     {
-        $website = TenantWebsite::query()->forTenant($tenant->id)->first();
+        if ($this->blockedTenantIds([$tenant->getKey()]) !== []) {
+            return null;
+        }
 
+        return $this->siteOf($tenant, TenantWebsite::query()->forTenant($tenant->id)->first());
+    }
+
+    /**
+     * @return array{tenant: Tenant, website: TenantWebsite, content: array<string, mixed>}|null
+     */
+    private function siteOf(Tenant $tenant, ?TenantWebsite $website): ?array
+    {
         if ($website === null || $website->status !== WebsiteStatus::Published || $website->published_version_id === null) {
             return null;
         }
@@ -157,6 +173,25 @@ class WebsiteResolver
         }
 
         return ['tenant' => $tenant, 'website' => $website, 'content' => $content];
+    }
+
+    /**
+     * With billing in force, a company whose subscription no longer allows access (suspended or cancelled) has no
+     * public site, the same rule as the Regional Portal. While billing is off, subscriptions are history only.
+     */
+    /**
+     * @param  list<int>  $tenantIds
+     * @return list<int>
+     */
+    private function blockedTenantIds(array $tenantIds): array
+    {
+        if ($tenantIds === [] || ! $this->enforcement->active()) {
+            return [];
+        }
+
+        $allowed = array_values(array_map(fn (SubscriptionStatus $status): string => $status->value, array_filter(SubscriptionStatus::cases(), fn (SubscriptionStatus $status): bool => $status->allowsAccess())));
+
+        return Subscription::query()->whereIn('tenant_id', $tenantIds)->whereNotIn('status', $allowed)->distinct()->pluck('tenant_id')->map(fn (mixed $id): int => (int) $id)->all();
     }
 
     /**

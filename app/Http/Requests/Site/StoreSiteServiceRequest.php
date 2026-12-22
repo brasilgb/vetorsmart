@@ -28,10 +28,13 @@ class StoreSiteServiceRequest extends FormRequest
             'description' => ['required', 'string', 'min:5', 'max:1000'],
             'consent' => ['accepted'],
             'website' => ['nullable', 'string', 'max:200'],
+            'inicio' => ['nullable', 'string', 'max:500'],
             'origem' => ['nullable', 'string', 'in:portal'],
             'envio' => ['nullable', 'string', 'size:40', 'alpha_num:ascii'],
             'municipality' => ['required', 'string', 'max:80'],
             'municipality_id' => ['nullable', 'integer'],
+            'preferred_date' => ['nullable', 'required_with:preferred_time', 'date_format:Y-m-d'],
+            'preferred_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
         ];
     }
 
@@ -96,6 +99,6 @@ class StoreSiteServiceRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['consent.accepted' => 'Autorize o contato para enviar a solicitação.', 'municipality.required' => 'Informe o município do atendimento.'];
+        return ['preferred_date.required_with' => 'Escolha o dia do horário.', 'preferred_time.regex' => 'Escolha um horário da lista.', 'consent.accepted' => 'Autorize o contato para enviar a solicitação.', 'municipality.required' => 'Informe o município do atendimento.'];
     }
 }

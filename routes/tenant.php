@@ -6,6 +6,7 @@ use App\Http\Controllers\Tenant\CustomerController;
 use App\Http\Controllers\Tenant\GrowthController;
 use App\Http\Controllers\Tenant\NotificationController;
 use App\Http\Controllers\Tenant\ProfessionalController;
+use App\Http\Controllers\Tenant\QuoteController;
 use App\Http\Controllers\Tenant\ServiceController;
 use App\Http\Controllers\Tenant\ServiceRequestController;
 use App\Http\Controllers\Tenant\SettingsController;
@@ -29,7 +30,7 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-Route::middleware(['auth', 'verified', 'tenant.resolve', 'subscription.access'])->group(function () {
+Route::middleware(['auth', 'tenant.resolve', 'subscription.access'])->group(function () {
     Route::get('clientes', [CustomerController::class, 'index'])->name('tenant.customers.index');
     Route::get('clientes/novo', [CustomerController::class, 'create'])->name('tenant.customers.create');
     Route::post('clientes', [CustomerController::class, 'store'])->name('tenant.customers.store');
@@ -44,12 +45,25 @@ Route::middleware(['auth', 'verified', 'tenant.resolve', 'subscription.access'])
     Route::get('solicitacoes/{serviceRequest}', [ServiceRequestController::class, 'show'])->whereNumber('serviceRequest')->name('tenant.requests.show');
     Route::patch('solicitacoes/{serviceRequest}/triagem', [ServiceRequestController::class, 'triage'])->whereNumber('serviceRequest')->name('tenant.requests.triage');
     Route::post('solicitacoes/{serviceRequest}/agendar', [ServiceRequestController::class, 'schedule'])->whereNumber('serviceRequest')->name('tenant.requests.schedule');
+    Route::post('solicitacoes/{serviceRequest}/agendamentos/{appointment}/confirmar', [ServiceRequestController::class, 'confirmAppointment'])->whereNumber(['serviceRequest', 'appointment'])->name('tenant.requests.appointment.confirm');
+    Route::post('solicitacoes/{serviceRequest}/agendamentos/{appointment}/recusar', [ServiceRequestController::class, 'refuseAppointment'])->whereNumber(['serviceRequest', 'appointment'])->name('tenant.requests.appointment.refuse');
+    Route::post('solicitacoes/{serviceRequest}/visitas/{appointment}/concluir', [ServiceRequestController::class, 'completeVisit'])->whereNumber(['serviceRequest', 'appointment'])->name('tenant.requests.visit.complete');
     Route::post('solicitacoes/{serviceRequest}/iniciar', [ServiceRequestController::class, 'start'])->whereNumber('serviceRequest')->name('tenant.requests.start');
     Route::post('solicitacoes/{serviceRequest}/concluir', [ServiceRequestController::class, 'complete'])->whereNumber('serviceRequest')->name('tenant.requests.complete');
     Route::post('solicitacoes/{serviceRequest}/nao-realizada', [ServiceRequestController::class, 'notPerformed'])->whereNumber('serviceRequest')->name('tenant.requests.not-performed');
     Route::post('solicitacoes/{serviceRequest}/cancelar', [ServiceRequestController::class, 'cancel'])->whereNumber('serviceRequest')->name('tenant.requests.cancel');
     Route::patch('solicitacoes/{serviceRequest}/responsavel', [ServiceRequestController::class, 'assign'])->whereNumber('serviceRequest')->name('tenant.requests.assign');
     Route::patch('solicitacoes/{serviceRequest}/valor', [ServiceRequestController::class, 'amount'])->whereNumber('serviceRequest')->name('tenant.requests.amount');
+
+    Route::get('solicitacoes/{serviceRequest}/propostas/nova', [QuoteController::class, 'create'])->whereNumber('serviceRequest')->name('tenant.quotes.create');
+    Route::post('solicitacoes/{serviceRequest}/propostas', [QuoteController::class, 'store'])->whereNumber('serviceRequest')->name('tenant.quotes.store');
+    Route::get('propostas/{quote}/editar', [QuoteController::class, 'edit'])->whereNumber('quote')->name('tenant.quotes.edit');
+    Route::patch('propostas/{quote}', [QuoteController::class, 'update'])->whereNumber('quote')->name('tenant.quotes.update');
+    Route::post('propostas/{quote}/enviar', [QuoteController::class, 'send'])->whereNumber('quote')->name('tenant.quotes.send');
+    Route::post('propostas/{quote}/aprovar', [QuoteController::class, 'approve'])->whereNumber('quote')->name('tenant.quotes.approve');
+    Route::post('propostas/{quote}/recusar', [QuoteController::class, 'reject'])->whereNumber('quote')->name('tenant.quotes.reject');
+    Route::post('propostas/{quote}/cancelar', [QuoteController::class, 'cancel'])->whereNumber('quote')->name('tenant.quotes.cancel');
+    Route::post('propostas/{quote}/nova-versao', [QuoteController::class, 'revise'])->whereNumber('quote')->name('tenant.quotes.revise');
 
     Route::get('agenda', [AgendaController::class, 'index'])->name('tenant.agenda.index');
     Route::get('agenda/disponibilidade', [AgendaController::class, 'slots'])->name('tenant.agenda.slots');
@@ -75,10 +89,10 @@ Route::middleware(['auth', 'verified', 'tenant.resolve', 'subscription.access'])
     Route::post('profissionais/{professional}/ativar', [ProfessionalController::class, 'activate'])->whereNumber('professional')->name('tenant.professionals.activate');
 
     Route::get('equipe', [TeamController::class, 'index'])->name('tenant.team.index');
-    Route::post('equipe', [TeamController::class, 'store'])->middleware('verified.strict')->name('tenant.team.store');
-    Route::patch('equipe/{membership}', [TeamController::class, 'update'])->whereNumber('membership')->middleware('verified.strict')->name('tenant.team.update');
-    Route::post('equipe/{membership}/ativar', [TeamController::class, 'activate'])->whereNumber('membership')->middleware('verified.strict')->name('tenant.team.activate');
-    Route::delete('equipe/{membership}', [TeamController::class, 'deactivate'])->whereNumber('membership')->middleware('verified.strict')->name('tenant.team.deactivate');
+    Route::post('equipe', [TeamController::class, 'store'])->name('tenant.team.store');
+    Route::patch('equipe/{membership}', [TeamController::class, 'update'])->whereNumber('membership')->name('tenant.team.update');
+    Route::post('equipe/{membership}/ativar', [TeamController::class, 'activate'])->whereNumber('membership')->name('tenant.team.activate');
+    Route::delete('equipe/{membership}', [TeamController::class, 'deactivate'])->whereNumber('membership')->name('tenant.team.deactivate');
 
     Route::get('configuracoes', [SettingsController::class, 'show'])->name('tenant.settings.show');
     Route::patch('configuracoes', [SettingsController::class, 'update'])->name('tenant.settings.update');
@@ -121,17 +135,17 @@ Route::middleware(['auth', 'verified', 'tenant.resolve', 'subscription.access'])
 | Minha Assinatura. Outside the subscription.access middleware on purpose: a company whose subscription is suspended
 | or cancelled must still reach this page to pay or contract again.
 */
-Route::middleware(['auth', 'verified', 'tenant.resolve'])->group(function () {
+Route::middleware(['auth', 'tenant.resolve'])->group(function () {
     Route::get('assinatura', [SubscriptionController::class, 'show'])->name('tenant.subscription.show');
 
     Route::get('suporte', [SupportController::class, 'index'])->name('tenant.support.index');
     Route::post('suporte', [SupportController::class, 'store'])->middleware('throttle:10,1')->name('tenant.support.store');
     Route::get('suporte/{ticket}', [SupportController::class, 'show'])->whereNumber('ticket')->name('tenant.support.show');
     Route::post('suporte/{ticket}/respostas', [SupportController::class, 'reply'])->whereNumber('ticket')->middleware('throttle:30,1')->name('tenant.support.reply');
-    Route::post('assinatura/contratar', [SubscriptionController::class, 'contract'])->middleware('verified.strict')->middleware('throttle:10,1')->name('tenant.subscription.contract');
-    Route::post('assinatura/ciclo', [SubscriptionController::class, 'interval'])->middleware('verified.strict')->middleware('throttle:10,1')->name('tenant.subscription.interval');
-    Route::post('assinatura/vagas', [SubscriptionController::class, 'seats'])->middleware('verified.strict')->middleware('throttle:10,1')->name('tenant.subscription.seats');
-    Route::post('assinatura/creditos-ia', [SubscriptionController::class, 'buyCredits'])->middleware('verified.strict')->middleware('throttle:10,1')->name('tenant.subscription.credits');
-    Route::post('assinatura/cancelar', [SubscriptionController::class, 'cancel'])->middleware('verified.strict')->name('tenant.subscription.cancel');
-    Route::post('assinatura/retomar', [SubscriptionController::class, 'resume'])->middleware('verified.strict')->name('tenant.subscription.resume');
+    Route::post('assinatura/contratar', [SubscriptionController::class, 'contract'])->middleware('throttle:10,1')->name('tenant.subscription.contract');
+    Route::post('assinatura/ciclo', [SubscriptionController::class, 'interval'])->middleware('throttle:10,1')->name('tenant.subscription.interval');
+    Route::post('assinatura/vagas', [SubscriptionController::class, 'seats'])->middleware('throttle:10,1')->name('tenant.subscription.seats');
+    Route::post('assinatura/creditos-ia', [SubscriptionController::class, 'buyCredits'])->middleware('throttle:10,1')->name('tenant.subscription.credits');
+    Route::post('assinatura/cancelar', [SubscriptionController::class, 'cancel'])->name('tenant.subscription.cancel');
+    Route::post('assinatura/retomar', [SubscriptionController::class, 'resume'])->name('tenant.subscription.resume');
 });

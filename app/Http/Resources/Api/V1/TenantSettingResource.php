@@ -39,6 +39,7 @@ class TenantSettingResource extends JsonResource
             'currency' => $preferences['currency'] ?? 'BRL',
             'date_format' => $preferences['date_format'] ?? 'd/m/Y',
             'google_review_url' => $preferences['google_review_url'] ?? null,
+            'travel_buffer_minutes' => $this->resource->travelBufferMinutes(),
             'settings' => $preferences,
         ];
     }

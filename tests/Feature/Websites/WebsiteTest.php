@@ -648,3 +648,19 @@ test('the site links its services page and its visitor assistant when they exist
 
     visitSite()->assertSee('href="https://vetorsmart.com.br/climatizacao/clima-total/atendimento"', false);
 });
+
+test('the panel tells when the draft or the catalog changed after the last publication', function () {
+    $this->actingAs($this->owner);
+    $unpublished = fn () => $this->get('/meu-site')->assertInertia(fn ($page) => $page)->viewData('page')['props']['website']['unpublished_changes'];
+
+    expect($unpublished())->toBeFalse();
+
+    publishWithHeadline('Climatização em Campinas');
+    expect($unpublished())->toBeFalse();
+
+    $this->patch('/meu-site/rascunho', ['section' => 'content', 'headline' => 'Novo título ainda não publicado'])->assertRedirect('/meu-site');
+    expect($unpublished())->toBeTrue();
+
+    $this->post('/meu-site/publicar')->assertRedirect('/meu-site');
+    expect($unpublished())->toBeFalse();
+});

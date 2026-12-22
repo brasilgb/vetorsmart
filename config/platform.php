@@ -30,6 +30,23 @@ return [
     'site_request_lock_wait' => (int) env('PLATFORM_SITE_REQUEST_LOCK_WAIT', 10),
 
     /*
+    | Hours before an appointment when its customer gets the reminder e-mail with the link to confirm or cancel it
+    | (appointments:remind, every fifteen minutes). Between 3 and 72.
+    */
+    'appointment_reminder_hours' => (int) env('PLATFORM_APPOINTMENT_REMINDER_HOURS', 24),
+
+    /*
+    | Length of a technical visit (the evaluation booked before the quote of a service marked "requires evaluation"),
+    | in minutes. The service itself keeps its own duration.
+    */
+    'evaluation_visit_minutes' => (int) env('PLATFORM_EVALUATION_VISIT_MINUTES', 60),
+
+    /*
+    | Requests a company site accepts per hour from all visitors together (each visitor also has a limit of its own).
+    */
+    'site_requests_per_hour' => (int) env('PLATFORM_SITE_REQUESTS_PER_HOUR', 60),
+
+    /*
     | Time zone used to present platform-level records (RootAdmin console, audit trail). Instants stay in UTC
     | in the database; companies keep their own time zone for their own screens.
     */
@@ -124,12 +141,6 @@ return [
     |
     */
     'billing_enforcement_enabled' => env('PLATFORM_BILLING_ENFORCEMENT_ENABLED', false) === true,
-
-    /*
-    | Optional end (Y-m-d) of the legacy access for accounts that existed before e-mail confirmation. Empty or invalid:
-    | no deadline, so no existing user is locked out unexpectedly (for example while SMTP is not operational).
-    */
-    'legacy_email_grace_until' => env('PLATFORM_LEGACY_EMAIL_GRACE_UNTIL'),
 
     /*
     | Password of the fictitious demonstration accounts created by VetorSmartDemoSeeder (local and testing only). Set

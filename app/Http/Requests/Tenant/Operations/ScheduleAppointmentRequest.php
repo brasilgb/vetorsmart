@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Tenant\Operations;
 
+use App\Enums\AppointmentKind;
 use App\Models\Tenant;
 use App\Services\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -21,7 +22,13 @@ class ScheduleAppointmentRequest extends FormRequest
         return [
             'professional_id' => ['required', Rule::exists('professionals', 'id')->where('tenant_id', $context->tenantId())],
             'starts_at' => ['required', 'date_format:Y-m-d H:i'],
+            'kind' => ['nullable', Rule::enum(AppointmentKind::class)],
         ];
+    }
+
+    public function kind(): ?AppointmentKind
+    {
+        return AppointmentKind::tryFrom((string) $this->input('kind'));
     }
 
     public function startsAt(Tenant $tenant): CarbonImmutable

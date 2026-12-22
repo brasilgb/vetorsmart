@@ -2,11 +2,10 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
 import { Pagination } from '@/components/vetor-smart/pagination';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { index as usersIndex, reactivate, resendVerification, suspend } from '@/routes/rootadmin/users';
+import { index as usersIndex, reactivate, suspend } from '@/routes/rootadmin/users';
 import { show as tenantShow } from '@/routes/rootadmin/tenants';
 import type { Paginator } from '@/types';
 
@@ -16,7 +15,6 @@ type Row = {
     name: string | null;
     email: string | null;
     user_status: string | null;
-    email_state: 'verified' | 'legacy' | 'pending' | null;
     is_self: boolean;
     tenant: string | null;
     tenant_id: number;
@@ -30,12 +28,6 @@ type Props = {
 };
 
 const roleLabel: Record<string, string> = { owner: 'Proprietário', admin: 'Administrador', operator: 'Operador' };
-
-const emailState: Record<string, { label: string; tone: string }> = {
-    verified: { label: 'Confirmado', tone: 'border-emerald-600 text-emerald-700 dark:text-emerald-400' },
-    legacy: { label: 'Legado, sem confirmação', tone: 'border-amber-500 text-amber-700 dark:text-amber-400' },
-    pending: { label: 'Aguardando confirmação', tone: 'border-vs-border text-vs-muted' },
-};
 
 function SuspendAccount({ row }: { row: Row }) {
     const [open, setOpen] = useState(false);
@@ -121,9 +113,6 @@ export default function UsersIndex({ filters, memberships }: Props) {
                                         <td className="px-4 py-3 text-vs-text">{row.name}</td>
                                         <td className="px-4 py-3">
                                             <span className="block text-vs-muted">{row.email}</span>
-                                            {row.email_state && (
-                                                <Badge variant="outline" className={`mt-1 ${emailState[row.email_state].tone}`}>{emailState[row.email_state].label}</Badge>
-                                            )}
                                         </td>
                                         <td className="px-4 py-3">
                                             <Link href={tenantShow.url({ tenant: row.tenant_id })} className="text-vs-link hover:underline">{row.tenant ?? '—'}</Link>
@@ -134,11 +123,6 @@ export default function UsersIndex({ filters, memberships }: Props) {
                                         <td className="px-4 py-3">
                                             {!row.is_self && (
                                                 <div className="flex flex-wrap justify-end gap-2">
-                                                    {row.email_state !== 'verified' && row.email_state !== null && (
-                                                        <Button type="button" size="sm" variant="outline" onClick={() => router.post(resendVerification.url({ user: row.user_id }), {}, { preserveScroll: true })}>
-                                                            Reenviar confirmação
-                                                        </Button>
-                                                    )}
                                                     {row.user_status === 'suspended' ? (
                                                         <Button type="button" size="sm" variant="outline" onClick={() => router.post(reactivate.url({ user: row.user_id }), {}, { preserveScroll: true })}>
                                                             Reativar conta
