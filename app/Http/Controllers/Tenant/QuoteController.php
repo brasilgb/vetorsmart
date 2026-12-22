@@ -67,12 +67,12 @@ class QuoteController extends Controller
         }
 
         return $this->editor($context, $record->serviceRequest, $record, [
-            'items' => $record->items->map(fn (QuoteItem $item): array => [
+            'items' => array_values($record->items->map(fn (QuoteItem $item): array => [
                 'service_id' => $item->service_id === null ? '' : (string) $item->service_id,
                 'description' => $item->description,
                 'quantity' => str_replace('.', ',', rtrim(rtrim((string) $item->quantity, '0'), '.')),
                 'unit_price' => Money::plain($item->unit_price_cents),
-            ])->values()->all(),
+            ])->all()),
             'discount' => $record->discount_cents === 0 ? '' : Money::plain($record->discount_cents),
             'valid_until' => $record->valid_until->toDateString(),
             'notes' => (string) $record->notes,

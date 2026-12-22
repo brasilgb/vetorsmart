@@ -188,12 +188,12 @@ class QuoteService
         $quote->loadMissing(['items', 'serviceRequest', 'tenant']);
 
         return $this->create($quote->serviceRequest, [
-            'items' => $quote->items->map(fn (QuoteItem $item): array => [
+            'items' => array_values($quote->items->map(fn (QuoteItem $item): array => [
                 'service_id' => $item->service_id,
                 'description' => $item->description,
                 'quantity' => (string) $item->quantity,
                 'unit_price_cents' => $item->unit_price_cents,
-            ])->values()->all(),
+            ])->all()),
             'discount_cents' => $quote->discount_cents,
             'valid_until' => $this->defaultValidUntil($quote->tenant),
             'notes' => $quote->notes,
@@ -266,7 +266,7 @@ class QuoteService
         $quote->items()->delete();
         $subtotal = 0;
 
-        foreach (array_values($data['items']) as $position => $item) {
+        foreach ($data['items'] as $position => $item) {
             $total = self::lineTotal($item['quantity'], $item['unit_price_cents']);
             $subtotal += $total;
 
