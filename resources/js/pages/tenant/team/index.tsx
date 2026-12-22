@@ -25,7 +25,7 @@ type Props = {
     roles: { value: string; label: string }[];
 };
 
-const roleLabel: Record<string, string> = { owner: 'Proprietário', admin: 'Administrador', operator: 'Operador' };
+const roleLabel: Record<string, string> = { owner: 'Proprietário', admin: 'Administrador', operator: 'Operador', field: 'Profissional de campo' };
 
 /**
  * Members of the active company. The server decides every permission; the screen
@@ -67,6 +67,9 @@ export default function TeamIndex({ memberships, roles }: Props) {
                                     <option key={role.value} value={role.value}>{role.label}</option>
                                 ))}
                             </select>
+                            {invite.data.role === 'field' && (
+                                <p className="mt-1 text-xs text-vs-muted">Só acessa o aplicativo de campo. Depois de adicionar, ligue o usuário ao cadastro dele em Profissionais.</p>
+                            )}
                         </Field>
                         <Field id="invite-password" label="Senha inicial" error={invite.errors.password} hint="Entregue ao usuário por um canal seguro. Ele recebe um e-mail para confirmar o endereço antes do primeiro acesso.">
                             <Input id="invite-password" type="password" value={invite.data.password} onChange={(e) => invite.setData('password', e.target.value)} required autoComplete="new-password" className="h-10" />

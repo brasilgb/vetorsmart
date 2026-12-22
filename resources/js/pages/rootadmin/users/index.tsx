@@ -27,7 +27,7 @@ type Props = {
     memberships: Paginator<Row>;
 };
 
-const roleLabel: Record<string, string> = { owner: 'Proprietário', admin: 'Administrador', operator: 'Operador' };
+const roleLabel: Record<string, string> = { owner: 'Proprietário', admin: 'Administrador', operator: 'Operador', field: 'Profissional de campo' };
 
 function SuspendAccount({ row }: { row: Row }) {
     const [open, setOpen] = useState(false);
@@ -81,6 +81,7 @@ export default function UsersIndex({ filters, memberships }: Props) {
                         <option value="owner">Proprietário</option>
                         <option value="admin">Administrador</option>
                         <option value="operator">Operador</option>
+                        <option value="field">Profissional de campo</option>
                     </select>
                     <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Vínculo" className="h-10 rounded-md border border-input bg-card px-3 text-sm text-vs-text">
                         <option value="">Todos os vínculos</option>

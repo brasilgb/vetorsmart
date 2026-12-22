@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Field, selectClass } from '@/components/vetor-smart/field';
 import { PageHeader } from '@/components/vetor-smart/page-header';
+import { FieldAccessCard, type FieldAccess } from '@/components/vetor-smart/field-access-card';
 import { index as professionalsIndex, store, update } from '@/routes/tenant/professionals';
 
 type Window = { weekday: number; start_time: string; end_time: string };
@@ -22,6 +23,7 @@ type Professional = {
 type Props = {
     professional: Professional | null;
     services: { id: number; name: string }[];
+    access: FieldAccess | null;
 };
 
 const weekdays = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -30,7 +32,7 @@ const weekdays = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', '
  * Identification, the services this person performs, and the working windows.
  * Overlapping windows on the same day are refused by the server.
  */
-export default function ProfessionalForm({ professional, services }: Props) {
+export default function ProfessionalForm({ professional, services, access }: Props) {
     const form = useForm({
         name: professional?.name ?? '',
         email: professional?.email ?? '',
@@ -147,6 +149,8 @@ export default function ProfessionalForm({ professional, services }: Props) {
                         <Button asChild variant="outline" className="h-10"><Link href={professionalsIndex.url()}>Cancelar</Link></Button>
                     </div>
                 </form>
+
+                {professional && access && <FieldAccessCard professionalId={professional.id} email={professional.email} access={access} />}
             </div>
         </>
     );

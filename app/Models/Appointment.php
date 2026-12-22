@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -49,6 +50,16 @@ class Appointment extends Model
     public function professional(): BelongsTo
     {
         return $this->belongsTo(Professional::class);
+    }
+
+    /**
+     * Check-in and check-out sent by the field app.
+     *
+     * @return HasMany<FieldCheck, $this>
+     */
+    public function fieldChecks(): HasMany
+    {
+        return $this->hasMany(FieldCheck::class)->orderBy('occurred_at');
     }
 
     /**

@@ -13,8 +13,9 @@ use App\Services\Tenancy\TenantContext;
  * and never grants access to a tenant other than the active one.
  *
  * Owner: manages settings and every user.
- * Admin: manages settings and operators only; cannot grant owner or admin.
+ * Admin: manages settings, operators and field professionals only; cannot grant owner or admin.
  * Operator: no administrative permissions.
+ * Field: only the field app; ResolveTenant keeps every panel route closed.
  */
 class TenantPolicy
 {
@@ -97,7 +98,7 @@ class TenantPolicy
             return true;
         }
 
-        return $this->hasRoleIn([TenantRole::Admin]) && $target->role === TenantRole::Operator;
+        return $this->hasRoleIn([TenantRole::Admin]) && $target->role->isManagedByAdmins();
     }
 
     /**
@@ -113,7 +114,7 @@ class TenantPolicy
             return true;
         }
 
-        return $this->hasRoleIn([TenantRole::Admin]) && $role === TenantRole::Operator;
+        return $this->hasRoleIn([TenantRole::Admin]) && $role->isManagedByAdmins();
     }
 
     /**

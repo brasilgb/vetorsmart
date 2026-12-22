@@ -52,7 +52,7 @@ type Props = {
     }>;
 };
 
-const roleLabel: Record<string, string> = { owner: 'Proprietário', admin: 'Administrador', operator: 'Operador' };
+const roleLabel: Record<string, string> = { owner: 'Proprietário', admin: 'Administrador', operator: 'Operador', field: 'Profissional de campo' };
 
 const actionLabel: Record<string, string> = {
     'tenant.suspended': 'Empresa suspensa',

@@ -5,6 +5,7 @@ use App\Http\Controllers\Tenant\AssistantController;
 use App\Http\Controllers\Tenant\CustomerController;
 use App\Http\Controllers\Tenant\GrowthController;
 use App\Http\Controllers\Tenant\NotificationController;
+use App\Http\Controllers\Tenant\ProfessionalAccessController;
 use App\Http\Controllers\Tenant\ProfessionalController;
 use App\Http\Controllers\Tenant\QuoteController;
 use App\Http\Controllers\Tenant\ServiceController;
@@ -87,6 +88,8 @@ Route::middleware(['auth', 'tenant.resolve', 'subscription.access'])->group(func
     Route::patch('profissionais/{professional}', [ProfessionalController::class, 'update'])->whereNumber('professional')->name('tenant.professionals.update');
     Route::delete('profissionais/{professional}', [ProfessionalController::class, 'deactivate'])->whereNumber('professional')->name('tenant.professionals.deactivate');
     Route::post('profissionais/{professional}/ativar', [ProfessionalController::class, 'activate'])->whereNumber('professional')->name('tenant.professionals.activate');
+    Route::post('profissionais/{professional}/acesso', [ProfessionalAccessController::class, 'store'])->whereNumber('professional')->middleware('throttle:20,1')->name('tenant.professionals.access.store');
+    Route::delete('profissionais/{professional}/acesso', [ProfessionalAccessController::class, 'destroy'])->whereNumber('professional')->name('tenant.professionals.access.destroy');
 
     Route::get('equipe', [TeamController::class, 'index'])->name('tenant.team.index');
     Route::post('equipe', [TeamController::class, 'store'])->name('tenant.team.store');

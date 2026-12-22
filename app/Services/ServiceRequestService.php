@@ -9,6 +9,7 @@ use App\Enums\MembershipStatus;
 use App\Enums\RequestOrigin;
 use App\Enums\RequestPriority;
 use App\Enums\RequestStatus;
+use App\Enums\TenantRole;
 use App\Enums\UserStatus;
 use App\Models\Appointment;
 use App\Models\Service;
@@ -249,6 +250,7 @@ class ServiceRequestService
             ->forTenant($tenantId)
             ->where('user_id', $user->getKey())
             ->where('status', MembershipStatus::Active->value)
+            ->where('role', '!=', TenantRole::Field->value)
             ->exists();
     }
 
