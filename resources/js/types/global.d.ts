@@ -17,6 +17,7 @@ declare module '@inertiajs/core' {
             tenants: TenantSummary[];
             unreadNotifications: number;
             fieldApp: boolean;
+            emailConfirmation: { email: string | null; paused: boolean } | null;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

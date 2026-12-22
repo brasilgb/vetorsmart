@@ -44,7 +44,7 @@ class OperationalNotifier
      */
     public const string CUSTOMER_EMAILS_SETTING = 'customer_emails';
 
-    public function __construct(private AppointmentLink $links, private QuoteLink $quoteLinks) {}
+    public function __construct(private AppointmentLink $links, private QuoteLink $quoteLinks, private EmailOwnership $ownership) {}
 
     /**
      * A new service request, from the panel, the public site or the assistant.
@@ -638,7 +638,7 @@ class OperationalNotifier
      */
     private function notifyCustomer(Tenant $tenant, ?Customer $customer, string $subject, array $lines, ?string $actionText = null, ?string $actionUrl = null): void
     {
-        if ($customer === null || blank($customer->email) || ! $this->customerEmailsEnabled($tenant)) {
+        if (! $this->reachesCustomer($tenant, $customer)) {
             return;
         }
 
@@ -694,11 +694,14 @@ class OperationalNotifier
     }
 
     /**
-     * Whether this customer would receive the e-mails of the company: an address, and customer e-mails kept on.
+     * Whether this customer would receive the e-mails of the company: an address, customer e-mails
+     * kept on, and a company whose owner proved to own an address (see EmailOwnership).
+     *
+     * @phpstan-assert-if-true Customer $customer
      */
     public function reachesCustomer(Tenant $tenant, ?Customer $customer): bool
     {
-        return $customer !== null && filled($customer->email) && $this->customerEmailsEnabled($tenant);
+        return $customer !== null && filled($customer->email) && $this->customerEmailsEnabled($tenant) && $this->ownership->mayWriteToCustomers($tenant);
     }
 
     private function customerEmailsEnabled(Tenant $tenant): bool

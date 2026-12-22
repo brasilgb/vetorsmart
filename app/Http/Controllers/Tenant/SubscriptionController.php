@@ -18,6 +18,7 @@ use App\Models\BillingSetting;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Billing\AiCreditPurchaseService;
 use App\Services\Billing\AiCreditService;
 use App\Services\Billing\BillingEnforcement;
@@ -26,6 +27,7 @@ use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\PlanChangeService;
 use App\Services\Billing\SeatService;
 use App\Services\Billing\SubscriptionService;
+use App\Services\EmailOwnership;
 use App\Services\Tenancy\CancelledCompanyErasure;
 use App\Services\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
@@ -75,6 +77,7 @@ class SubscriptionController extends Controller
             'methods' => array_map(fn (PaymentMethod $method): array => ['value' => $method->value, 'label' => $method->label()], PaymentMethod::cases()),
             'hasDocument' => in_array(strlen((string) preg_replace('/\D+/', '', (string) $tenant->document)), [11, 14], true),
             'canManage' => Gate::allows('manageBilling', $tenant),
+            'mustConfirmEmail' => $subscription !== null && ! app(EmailOwnership::class)->mayContract($this->actor($request), $subscription),
             'billingEnforced' => $enforcement->active(),
         ]);
     }
@@ -91,6 +94,7 @@ class SubscriptionController extends Controller
         $subscription = Subscription::query()->forTenant($tenant)->firstOrFail();
         $method = PaymentMethod::from($request->string('method')->value());
         $actor = $this->actor($request);
+        $this->ensureConfirmedEmail($actor, $subscription, 'email');
 
         if ($method === PaymentMethod::Billet) {
             $this->ensureDocument($tenant, (string) $request->input('document', ''));
@@ -176,7 +180,9 @@ class SubscriptionController extends Controller
             throw ValidationException::withMessages(['package' => 'Este pacote não está disponível.']);
         }
 
-        $purchases->request($tenant, $package, $this->actor($request));
+        $actor = $this->actor($request);
+        $this->ensureConfirmedEmail($actor, Subscription::query()->forTenant($tenant)->firstOrFail(), 'package');
+        $purchases->request($tenant, $package, $actor);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Compra registrada. Os créditos entram no saldo após a confirmação do pagamento.']);
 
         return to_route('tenant.subscription.show');
@@ -370,6 +376,16 @@ class SubscriptionController extends Controller
         }
 
         return $lines;
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function ensureConfirmedEmail(User $actor, Subscription $subscription, string $field): void
+    {
+        if (! app(EmailOwnership::class)->mayContract($actor, $subscription)) {
+            throw ValidationException::withMessages([$field => 'Confirme seu e-mail para continuar. Use o botão no topo da página para receber o link.']);
+        }
     }
 
     private function ensureDocument(Tenant $tenant, string $typed): void

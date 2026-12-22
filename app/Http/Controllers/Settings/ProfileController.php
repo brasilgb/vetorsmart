@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Notifications\EmailConfirmationNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,9 +29,21 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $user->fill($request->validated());
 
-        $request->user()->save();
+        // A new address is never confirmed, and it ends the allowance of the accounts from before the rule.
+        $emailChanged = $user->isDirty('email');
+
+        if ($emailChanged) {
+            $user->forceFill(['email_verified_at' => null, 'email_verification_legacy_at' => null]);
+        }
+
+        $user->save();
+
+        if ($emailChanged) {
+            $user->notify(new EmailConfirmationNotification);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile updated.')]);
 

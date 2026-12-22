@@ -10,8 +10,8 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Welcome e-mail for a new account: the owner who registered the company, or a member added to the team. It confirms
- * nothing and opens nothing; the account works from the start. Sent through the queue, and only when SMTP is active
+ * Welcome e-mail for a new account: the owner who registered the company, or a member added to the team. The
+ * account works from the start; the owner's message carries the link that confirms the address. Sent through the queue, and only when SMTP is active
  * (see OutgoingMail): without it the message is skipped instead of being written to the log.
  */
 class WelcomeNotification extends Notification implements ShouldQueue
@@ -70,8 +70,15 @@ class WelcomeNotification extends Notification implements ShouldQueue
             ? $message->line("Você foi adicionado à equipe de {$this->companyName} na VetorSmart. Use o e-mail e a senha que a empresa definiu para entrar.")
             : $message->line("A conta de {$this->companyName} na VetorSmart está pronta. Você já pode configurar o atendimento, a agenda e o site da empresa.");
 
+        // The owner confirms the address from this same message, so the registration sends only one e-mail.
+        $message = $this->addedByTeam || $notifiable->hasVerifiedEmail()
+            ? $message->action('Acessar o painel', route('login'))
+            : $message
+                ->line('Confirme seu e-mail para enviar mensagens aos seus clientes e contratar um plano.')
+                ->action('Confirmar e-mail', EmailConfirmationNotification::link($notifiable))
+                ->line(EmailConfirmationNotification::validity());
+
         return $message
-            ->action('Acessar o painel', route('login'))
             ->line('Se você não reconhece este cadastro, responda a este e-mail.')
             ->salutation('Equipe VetorSmart');
     }
