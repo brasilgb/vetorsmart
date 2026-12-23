@@ -37,12 +37,17 @@ class ChargeService
 
     /**
      * The charge of the period the company has to pay now. An open charge of the subscription is returned as is;
-     * otherwise one is created for the next unpaid period and issued.
+     * otherwise one is created for the next unpaid period and issued. With $switchToBillet, set when the company asks
+     * for a billet, an open Pix charge is replaced by the billet.
      */
-    public function openFor(Subscription $subscription, PaymentMethod $method): BillingCharge
+    public function openFor(Subscription $subscription, PaymentMethod $method, bool $switchToBillet = false): BillingCharge
     {
         if (! $this->enforcement->active()) {
             throw ValidationException::withMessages(['plan' => [BillingEnforcement::inactiveMessage()]]);
+        }
+
+        if ($switchToBillet && $method === PaymentMethod::Billet) {
+            $this->withdrawOpenPix($subscription);
         }
 
         $charge = DB::transaction(function () use ($subscription, $method): BillingCharge {
@@ -61,7 +66,7 @@ class ChargeService
             $charge = BillingCharge::query()->where('subscription_id', $subscription->getKey())->where('period_start', $start)->first();
 
             if ($charge !== null) {
-                return $charge;
+                return $charge->status === ChargeStatus::Cancelled ? $this->reopen($charge, $method) : $charge;
             }
 
             $subscription = $this->subscriptions->prepareForCharge($subscription);
@@ -93,6 +98,79 @@ class ChargeService
         });
 
         return $charge->status === ChargeStatus::Pending ? $this->issue($charge) : $charge;
+    }
+
+    /**
+     * The Pix in the way of a billet is read and removed at Efí before the billet exists, so the company never holds
+     * two payable charges for the same period. The opposite is not offered: a billet may already be paid and still
+     * clearing, and it carries its own Pix.
+     */
+    private function withdrawOpenPix(Subscription $subscription): void
+    {
+        $open = BillingCharge::query()->where('subscription_id', $subscription->getKey())->where('method', PaymentMethod::Pix->value)
+            ->whereIn('status', [ChargeStatus::Pending->value, ChargeStatus::Waiting->value])
+            ->orderBy('period_start')
+            ->first();
+
+        if ($open === null) {
+            return;
+        }
+
+        try {
+            if ($open->status === ChargeStatus::Pending) {
+                // The last issue may have reached Efí without an answer: only a txid unknown there (or a Pix
+                // that never had credentials to be issued) is safe to drop.
+                try {
+                    $this->pix->getCharge($open->pixTxid());
+                    $open->forceFill(['gateway_id' => $open->pixTxid()])->save();
+                } catch (EfiException $exception) {
+                    if ($exception->temporary || ! in_array($exception->status, [404, null], true)) {
+                        throw $exception;
+                    }
+                }
+            }
+
+            $open = $this->reconcile($open);
+
+            if ($open->status === ChargeStatus::Paid) {
+                throw ValidationException::withMessages(['method' => ['O Pix desta cobrança já foi pago. Atualize a página.']]);
+            }
+
+            if ($open->gateway_id !== null && $open->status->isOpen()) {
+                $this->pix->removeCharge($open->gateway_id);
+            }
+        } catch (EfiException $exception) {
+            Log::warning('Troca de Pix para boleto adiada.', ['charge_id' => $open->getKey(), 'error' => $exception->getMessage()]);
+
+            throw ValidationException::withMessages(['method' => ['Não foi possível trocar o Pix pelo boleto agora. Tente de novo em instantes ou pague pelo Pix.']]);
+        }
+
+        $this->close($open, 'Pix trocado por boleto a pedido da empresa.');
+    }
+
+    /**
+     * Open again the closed charge of a period still unpaid (a billet that expired, a Pix that was removed): the period
+     * has a single charge, so without this the company would have no way to pay it. The amount stays the same.
+     */
+    private function reopen(BillingCharge $charge, PaymentMethod $method): BillingCharge
+    {
+        $this->auditLogger->record('billing.charge_reopened', $charge->tenant, $charge, ['method' => $method->value, 'previous_method' => $charge->method->value, 'previous_gateway_id' => $charge->gateway_id]);
+
+        $charge->forceFill([
+            'status' => ChargeStatus::Pending,
+            'method' => $method,
+            'due_date' => $charge->period_start->isPast() ? now()->addDays(BillingSetting::current()->billet_due_days) : $charge->period_start,
+            'gateway_id' => null,
+            'pix_copy_paste' => null,
+            'billet_url' => null,
+            'billet_pdf' => null,
+            'billet_barcode' => null,
+            'issue_attempts' => 0,
+            'reissues' => $charge->reissues + 1,
+            'last_error' => null,
+        ])->save();
+
+        return $charge;
     }
 
     /**
@@ -179,6 +257,39 @@ class ChargeService
         }
 
         return $charge;
+    }
+
+    /**
+     * A billet paid on its last day may clear after the charge was issued again (reopen) with another gateway id. The
+     * payment is still of this period: it is recognized by the custom id read at Efí. Null when the billet is not ours.
+     */
+    public function settleReplacedBillet(string $gatewayId): ?BillingCharge
+    {
+        try {
+            $remote = $this->charges->getCharge($gatewayId);
+        } catch (EfiException $exception) {
+            if ($exception->temporary) {
+                throw $exception;
+            }
+
+            return null;
+        }
+
+        if ((string) ($remote['charge_id'] ?? '') !== $gatewayId
+            || preg_match('/^vsmart-charge-(\d+)(-\d+)?$/', (string) ($remote['custom_id'] ?? ''), $match) !== 1) {
+            return null;
+        }
+
+        $charge = BillingCharge::query()->find((int) $match[1]);
+
+        if ($charge === null || ! in_array((string) ($remote['status'] ?? ''), ['paid', 'settled'], true)) {
+            return $charge;
+        }
+
+        // The billet issued in its place is still payable at Efí, or was the one that settled the period.
+        Log::critical('Boleto substituído foi pago; confira se o boleto reemitido também foi e estorne o excedente.', ['charge_id' => $charge->getKey(), 'paid_gateway_id' => $gatewayId, 'current_gateway_id' => $charge->gateway_id]);
+
+        return $this->settle($charge, (int) ($remote['paid_value'] ?? $remote['total'] ?? 0), BillingSource::Gateway);
     }
 
     /**
@@ -305,7 +416,7 @@ class ChargeService
             [['name' => 'Assinatura VetorSmart '.$charge->period_start->format('m/Y'), 'value' => $charge->amount_cents, 'amount' => 1]],
             $customer,
             $charge->due_date->format('Y-m-d'),
-            'vsmart-charge-'.$charge->getKey(),
+            'vsmart-charge-'.$charge->getKey().($charge->reissues > 0 ? '-'.$charge->reissues : ''),
             $this->notificationUrl(),
         );
 

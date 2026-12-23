@@ -100,6 +100,14 @@ class BillingWebhookService
         $event = BillingWebhookEvent::query()->where('event_key', $key)->firstOrFail();
         $charge = BillingCharge::query()->where('gateway_id', $reference)->first();
 
+        try {
+            $charge ??= $provider === 'efi_charges' ? $this->charges->settleReplacedBillet($reference) : null;
+        } catch (EfiException $exception) {
+            $event->forceFill(['status' => 'failed', 'error' => mb_substr($exception->getMessage(), 0, 500), 'processed_at' => now()])->save();
+
+            return 'failed';
+        }
+
         if ($charge === null) {
             $event->forceFill(['status' => 'ignored', 'error' => 'Cobrança desconhecida.', 'processed_at' => now()])->save();
 

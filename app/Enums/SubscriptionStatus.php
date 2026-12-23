@@ -44,7 +44,8 @@ enum SubscriptionStatus: string
             self::Trialing => [self::Active, self::PastDue, self::Cancelled],
             self::Active => [self::PastDue, self::Cancelled],
             self::PastDue => [self::Active, self::Suspended, self::Cancelled],
-            self::Suspended => [self::Active, self::Cancelled],
+            // Back to pending only while a billet clears (SubscriptionService::releaseForBillet).
+            self::Suspended => [self::Active, self::PastDue, self::Cancelled],
             self::Cancelled => [self::Trialing, self::Active],
         };
     }

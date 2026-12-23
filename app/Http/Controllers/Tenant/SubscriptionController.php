@@ -105,10 +105,13 @@ class SubscriptionController extends Controller
         }
 
         $subscriptions->choosePaymentMethod($subscription, $method, $actor);
-        $charge = $charges->openFor($subscription->fresh() ?? $subscription, $method);
+        $charge = $charges->openFor($subscription->fresh() ?? $subscription, $method, switchToBillet: true);
+        $subscription = $subscriptions->releaseForBillet($subscription, $charge, $actor);
 
         Inertia::flash('toast', $charge->status === ChargeStatus::Waiting
-            ? ['type' => 'success', 'message' => 'Cobrança gerada. Use o Pix ou o boleto abaixo para pagar.']
+            ? ($charge->method === PaymentMethod::Billet && ($until = $this->billetReleaseUntil($tenant, $subscription)) !== null
+                ? ['type' => 'success', 'message' => "Boleto gerado. O acesso está liberado até {$until} enquanto o banco compensa o pagamento."]
+                : ['type' => 'success', 'message' => 'Cobrança gerada. Use o Pix ou o boleto abaixo para pagar.'])
             : ['type' => 'error', 'message' => 'Não foi possível emitir a cobrança agora. Tentaremos de novo automaticamente.']);
 
         return to_route('tenant.subscription.show');
@@ -260,6 +263,7 @@ class SubscriptionController extends Controller
             'discount_percent' => $subscription->discount_percent,
             'discount_until' => $subscription->discount_until?->format('d/m/Y'),
             'next_due' => $nextDue === null ? null : $tenant->toLocal($nextDue)->format('d/m/Y'),
+            'billet_release_until' => $this->billetReleaseUntil($tenant, $subscription),
             'trial_days_left' => $subscription->trialDaysLeft(),
             'payment_method' => $subscription->payment_method?->value,
             'cancel_at_period_end' => $subscription->cancel_at_period_end,
@@ -281,6 +285,16 @@ class SubscriptionController extends Controller
             'can_contract' => $quote !== null,
             'can_cancel' => in_array($subscription->status, [SubscriptionStatus::Trialing, SubscriptionStatus::Active], true) && ! $subscription->cancel_at_period_end,
         ];
+    }
+
+    /**
+     * Last day of the access given while a billet clears, or null when no release is running.
+     */
+    private function billetReleaseUntil(Tenant $tenant, Subscription $subscription): ?string
+    {
+        return $subscription->status === SubscriptionStatus::PastDue && $subscription->billet_release_until?->isFuture()
+            ? $tenant->toLocal($subscription->billet_release_until)->format('d/m/Y')
+            : null;
     }
 
     /**

@@ -29,6 +29,9 @@ use Illuminate\Validation\ValidationException;
  */
 class SubscriptionService
 {
+    /** Business days of access, counted from the release, while a billet clears at the bank. */
+    public const int BILLET_RELEASE_WEEKDAYS = 3;
+
     public function __construct(
         private AuditLogger $auditLogger,
         private OperationalNotifier $notifier,
@@ -119,6 +122,7 @@ class SubscriptionService
                     'current_period_start' => $start,
                     'current_period_end' => $end,
                     'grace_ends_at' => null,
+                    'billet_release_until' => null,
                     'extra_seats' => $charge->extra_users,
                     'scheduled_extra_seats' => $subscription->scheduled_extra_seats === $charge->extra_users ? null : $subscription->scheduled_extra_seats,
                 ]
@@ -149,6 +153,42 @@ class SubscriptionService
             }
 
             return $this->transition($subscription, SubscriptionStatus::Active, $source, $actor, "Cobrança #{$charge->id} paga.", $changes);
+        });
+    }
+
+    /**
+     * A billet takes days to clear, so an overdue company that asks for one keeps (or gets back) the access for three
+     * business days. The charge stays open: the daily routine reads it at Efí first and then suspends the company if
+     * it was not paid. Once per unpaid period, otherwise issuing billets without paying would be enough to stay in.
+     */
+    public function releaseForBillet(Subscription $subscription, BillingCharge $charge, User $actor): Subscription
+    {
+        return DB::transaction(function () use ($subscription, $charge, $actor): Subscription {
+            $subscription = $this->locked($subscription);
+
+            if ($charge->method !== PaymentMethod::Billet || $charge->status !== ChargeStatus::Waiting
+                || $subscription->billet_release_until !== null
+                || ! in_array($subscription->status, [SubscriptionStatus::PastDue, SubscriptionStatus::Suspended], true)) {
+                return $subscription;
+            }
+
+            $until = $subscription->tenant->toLocal(now())->startOfDay()->addWeekdays(self::BILLET_RELEASE_WEEKDAYS)->endOfDay()->startOfSecond()->utc();
+            $changes = [
+                'billet_release_until' => $until,
+                'grace_ends_at' => $subscription->status === SubscriptionStatus::PastDue && $subscription->grace_ends_at?->gt($until) ? $subscription->grace_ends_at : $until,
+            ];
+            $note = "Boleto da cobrança #{$charge->id} emitido: acesso liberado até ".$subscription->tenant->toLocal($until)->format('d/m/Y').' à espera da compensação.';
+
+            if ($subscription->status === SubscriptionStatus::Suspended) {
+                $subscription = $this->transition($subscription, SubscriptionStatus::PastDue, BillingSource::System, $actor, $note, $changes);
+            } else {
+                $subscription->forceFill($changes)->save();
+                $this->record($subscription, 'billet_release', $subscription->status, $subscription->status, BillingSource::System, $actor, $note);
+            }
+
+            $this->auditLogger->record('subscription.billet_release', $subscription->tenant, $subscription, ['charge_id' => $charge->getKey(), 'until' => $until->toIso8601String()], $actor);
+
+            return $subscription;
         });
     }
 
@@ -373,7 +413,9 @@ class SubscriptionService
         $key = "{$subscription->getKey()}:{$to->value}:".now()->format('YmdHis');
 
         match ($to) {
-            SubscriptionStatus::PastDue => $this->notifier->billingNotice($tenant, $key, 'Pagamento da assinatura pendente', 'Regularize até '.$subscription->grace_ends_at?->format('d/m/Y').' para manter o acesso ao painel.'),
+            SubscriptionStatus::PastDue => $from === SubscriptionStatus::Suspended
+                ? $this->notifier->billingNotice($tenant, $key, 'Acesso liberado enquanto o boleto é compensado', 'O painel está liberado até '.$tenant->toLocal($subscription->grace_ends_at ?? now())->format('d/m/Y').'. Sem a confirmação do banco até lá, ele volta a ser bloqueado.')
+                : $this->notifier->billingNotice($tenant, $key, 'Pagamento da assinatura pendente', 'Regularize até '.$subscription->grace_ends_at?->format('d/m/Y').' para manter o acesso ao painel.'),
             SubscriptionStatus::Suspended => $this->notifier->billingNotice($tenant, $key, 'Assinatura suspensa por falta de pagamento', 'O painel fica bloqueado até a regularização. Acesse Minha Assinatura para pagar.'),
             SubscriptionStatus::Active => in_array($from, [SubscriptionStatus::PastDue, SubscriptionStatus::Suspended, SubscriptionStatus::Cancelled], true)
                 ? $this->notifier->billingNotice($tenant, $key, 'Assinatura regularizada', 'Pagamento confirmado. O acesso ao painel está normal.')

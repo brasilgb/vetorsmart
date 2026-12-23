@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $current_period_start
  * @property Carbon|null $current_period_end
  * @property Carbon|null $grace_ends_at
+ * @property Carbon|null $billet_release_until
  * @property bool $cancel_at_period_end
  * @property Carbon|null $cancelled_at
  * @property Plan $plan
@@ -176,6 +177,7 @@ class Subscription extends Model
             'current_period_start' => 'datetime',
             'current_period_end' => 'datetime',
             'grace_ends_at' => 'datetime',
+            'billet_release_until' => 'datetime',
             'cancel_at_period_end' => 'boolean',
             'cancelled_at' => 'datetime',
         ];

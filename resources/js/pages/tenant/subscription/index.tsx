@@ -44,6 +44,7 @@ type Summary = {
     discount_until: string | null;
     next_due: string | null;
     trial_days_left: number | null;
+    billet_release_until: string | null;
     payment_method: string | null;
     cancel_at_period_end: boolean;
     data_erased_on: string | null;
@@ -406,6 +407,11 @@ export default function SubscriptionIndex({ subscription, offer, plans, charges,
                                 {subscription.data_erased_on && (
                                     <p role="alert" className="rounded-md bg-vs-danger-soft px-3 py-2 text-sm text-vs-danger">
                                         Os dados da empresa serão apagados de forma definitiva a partir de {subscription.data_erased_on}. Para manter tudo, contrate novamente antes dessa data.
+                                    </p>
+                                )}
+                                {subscription.billet_release_until && (
+                                    <p role="status" className="rounded-md bg-vs-surface px-3 py-2 text-sm text-vs-text">
+                                        Acesso liberado até {subscription.billet_release_until} enquanto o banco compensa o boleto. Sem a confirmação até essa data, o painel é bloqueado.
                                     </p>
                                 )}
                                 {subscription.status === 'suspended' && (

@@ -55,6 +55,14 @@ class EfiPixClient
         return $this->request('consultar cobrança Pix', fn (PendingRequest $http) => $http->get("/v2/cob/{$txid}"));
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function removeCharge(string $txid): array
+    {
+        return $this->request('remover cobrança Pix', fn (PendingRequest $http) => $http->patch("/v2/cob/{$txid}", ['status' => 'REMOVIDA_PELO_USUARIO_RECEBEDOR']));
+    }
+
     public function testConnection(): void
     {
         Cache::forget($this->tokenCacheKey());

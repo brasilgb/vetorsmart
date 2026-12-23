@@ -38,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $paid_at
  * @property string|null $paid_via
  * @property int $issue_attempts
+ * @property int $reissues
  * @property string|null $last_error
  * @property Subscription $subscription
  * @property Plan|null $plan
@@ -72,11 +73,12 @@ class BillingCharge extends Model
 
     /**
      * Pix transaction id: 26 to 35 alphanumeric characters, derived from the charge id, so a retried issue of the
-     * same charge reuses the same txid and Efí refuses a second one.
+     * same charge reuses the same txid and Efí refuses a second one. A charge opened again (ChargeService::reopen)
+     * takes the next number, because a removed txid cannot be used twice.
      */
     public function pixTxid(): string
     {
-        return 'VSMART'.str_pad((string) $this->getKey(), 26, '0', STR_PAD_LEFT);
+        return 'VSMART'.str_pad((string) $this->reissues, 4, '0', STR_PAD_LEFT).str_pad((string) $this->getKey(), 22, '0', STR_PAD_LEFT);
     }
 
     /**
